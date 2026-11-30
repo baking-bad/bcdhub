@@ -600,17 +600,19 @@ func (bi *BlockchainIndexer) rollback(ctx context.Context) error {
 	}
 
 	// the rollback is committed: from here on the in-memory state and protocol
-	// must follow it, so their reloads are retried instead of failing
+	// must follow it, so their reloads are retried until they succeed. They
+	// give up only when ctx is done, that is when the indexer stops; the state
+	// is assigned after the protocol so that it never moves with a stale one.
 	newState, err := bi.reloadState(ctx)
 	if err != nil {
 		return err
 	}
-	bi.state = newState
 
 	previousBlockTime := bi.blockTime.Load()
 	if err := bi.reloadProtocol(ctx, newState.Level); err != nil {
 		return err
 	}
+	bi.state = newState
 	if bi.blockTime.Load() != previousBlockTime {
 		bi.setUpdateTicker(0)
 	}
