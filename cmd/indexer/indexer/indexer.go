@@ -32,9 +32,9 @@ import (
 var errBcdQuit = errors.New("bcd-quit")
 var errSameLevel = errors.New("Same level")
 
-// protocolReloadDelay is the pause between attempts to reload the current
-// protocol after a rollback.
-var protocolReloadDelay = time.Second
+// rollbackRetryDelay is the pause between attempts to reload the indexer
+// state and protocol after a committed rollback.
+var rollbackRetryDelay = time.Second
 
 // BlockchainIndexer -
 type BlockchainIndexer struct {
@@ -475,17 +475,38 @@ func (bi *BlockchainIndexer) refreshProtocol(ctx context.Context, level int64) e
 // until it succeeds or ctx is done. Indexing cannot go on without it: the
 // cached protocol may be a row the rollback has just deleted.
 func (bi *BlockchainIndexer) reloadProtocol(ctx context.Context, level int64) error {
+	return bi.retryAfterRollback(ctx, "reload protocol after rollback", func() error {
+		return bi.refreshProtocol(ctx, level)
+	})
+}
+
+// reloadState reads the last indexed block after a rollback, retrying until
+// it succeeds or ctx is done. The rollback is already committed, so the
+// in-memory state must not keep the rolled-back level.
+func (bi *BlockchainIndexer) reloadState(ctx context.Context) (block.Block, error) {
+	var state block.Block
+	err := bi.retryAfterRollback(ctx, "reload state after rollback", func() (err error) {
+		state, err = bi.Blocks.Last(ctx)
+		return err
+	})
+	return state, err
+}
+
+// retryAfterRollback runs fn every rollbackRetryDelay until it succeeds or ctx
+// is done. It is used for the steps that follow a committed rollback: if one of
+// them gave up, the in-memory state would no longer match the database.
+func (bi *BlockchainIndexer) retryAfterRollback(ctx context.Context, step string, fn func() error) error {
 	for {
-		err := bi.refreshProtocol(ctx, level)
+		err := fn()
 		if err == nil {
 			return nil
 		}
-		log.Err(err).Str("network", bi.Network.String()).Msg("reload protocol after rollback, retrying")
+		log.Err(err).Str("network", bi.Network.String()).Msgf("%s, retrying", step)
 
 		select {
 		case <-ctx.Done():
-			return errors.Wrap(ctx.Err(), "reload protocol after rollback")
-		case <-time.After(protocolReloadDelay):
+			return errors.Wrap(ctx.Err(), step)
+		case <-time.After(rollbackRetryDelay):
 		}
 	}
 }
@@ -578,12 +599,12 @@ func (bi *BlockchainIndexer) rollback(ctx context.Context) error {
 		return err
 	}
 
-	newState, err := bi.Blocks.Last(ctx)
+	// the rollback is committed: from here on the in-memory state and protocol
+	// must follow it, so their reloads are retried instead of failing
+	newState, err := bi.reloadState(ctx)
 	if err != nil {
 		return err
 	}
-	// the rollback is committed: the state must follow it even if reloading
-	// the protocol fails below
 	bi.state = newState
 
 	previousBlockTime := bi.blockTime.Load()

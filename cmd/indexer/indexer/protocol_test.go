@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/baking-bad/bcdhub/internal/config"
+	"github.com/baking-bad/bcdhub/internal/models/block"
+	mockblock "github.com/baking-bad/bcdhub/internal/models/mock/block"
 	mockprotocol "github.com/baking-bad/bcdhub/internal/models/mock/protocol"
 	"github.com/baking-bad/bcdhub/internal/models/protocol"
 	"github.com/baking-bad/bcdhub/internal/models/types"
@@ -155,7 +157,7 @@ func TestDoMigration(t *testing.T) {
 }
 
 func TestReloadProtocolRetries(t *testing.T) {
-	setProtocolReloadDelay(t, time.Millisecond)
+	setRollbackRetryDelay(t, time.Millisecond)
 
 	ctrl := gomock.NewController(t)
 	protocols := mockprotocol.NewMockRepository(ctrl)
@@ -177,7 +179,7 @@ func TestReloadProtocolRetries(t *testing.T) {
 }
 
 func TestReloadProtocolStopsOnContextDone(t *testing.T) {
-	setProtocolReloadDelay(t, time.Millisecond)
+	setRollbackRetryDelay(t, time.Millisecond)
 
 	ctrl := gomock.NewController(t)
 	protocols := mockprotocol.NewMockRepository(ctrl)
@@ -206,9 +208,58 @@ func TestReloadProtocolStopsOnContextDone(t *testing.T) {
 	require.Equal(t, p2, bi.currentProtocol)
 }
 
-func setProtocolReloadDelay(t *testing.T, d time.Duration) {
+func TestReloadStateRetries(t *testing.T) {
+	setRollbackRetryDelay(t, time.Millisecond)
+
+	ctrl := gomock.NewController(t)
+	blocks := mockblock.NewMockRepository(ctrl)
+
+	last := block.Block{Level: 99, Hash: "block_99"}
+	gomock.InOrder(
+		blocks.EXPECT().Last(gomock.Any()).Return(block.Block{}, errors.New("connection reset")).Times(2),
+		blocks.EXPECT().Last(gomock.Any()).Return(last, nil),
+	)
+
+	bi := &BlockchainIndexer{
+		Context: &config.Context{Blocks: blocks},
+		Network: types.Mainnet,
+	}
+
+	state, err := bi.reloadState(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, last, state)
+}
+
+func TestReloadStateStopsOnContextDone(t *testing.T) {
+	setRollbackRetryDelay(t, time.Millisecond)
+
+	ctrl := gomock.NewController(t)
+	blocks := mockblock.NewMockRepository(ctrl)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var calls int
+	blocks.EXPECT().Last(gomock.Any()).DoAndReturn(func(context.Context) (block.Block, error) {
+		calls++
+		if calls == 3 {
+			cancel()
+		}
+		return block.Block{}, errors.New("connection reset")
+	}).MinTimes(3)
+
+	bi := &BlockchainIndexer{
+		Context: &config.Context{Blocks: blocks},
+		Network: types.Mainnet,
+	}
+
+	_, err := bi.reloadState(ctx)
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func setRollbackRetryDelay(t *testing.T, d time.Duration) {
 	t.Helper()
-	previous := protocolReloadDelay
-	protocolReloadDelay = d
-	t.Cleanup(func() { protocolReloadDelay = previous })
+	previous := rollbackRetryDelay
+	rollbackRetryDelay = d
+	t.Cleanup(func() { rollbackRetryDelay = previous })
 }
