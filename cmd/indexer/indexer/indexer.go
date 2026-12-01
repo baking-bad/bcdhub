@@ -36,6 +36,11 @@ var errSameLevel = errors.New("Same level")
 // state and protocol after a committed rollback.
 var rollbackRetryDelay = time.Second
 
+// rollbackRetryReportAfter is the number of failed attempts after which a
+// retried step is reported to Sentry: an error that persists this long is no
+// longer a transient one.
+var rollbackRetryReportAfter = 10
+
 // BlockchainIndexer -
 type BlockchainIndexer struct {
 	*config.Context
@@ -496,12 +501,15 @@ func (bi *BlockchainIndexer) reloadState(ctx context.Context) (block.Block, erro
 // is done. It is used for the steps that follow a committed rollback: if one of
 // them gave up, the in-memory state would no longer match the database.
 func (bi *BlockchainIndexer) retryAfterRollback(ctx context.Context, step string, fn func() error) error {
-	for {
+	for attempt := 1; ; attempt++ {
 		err := fn()
 		if err == nil {
 			return nil
 		}
-		log.Err(err).Str("network", bi.Network.String()).Msgf("%s, retrying", step)
+		log.Err(err).Str("network", bi.Network.String()).Int("attempt", attempt).Msgf("%s, retrying", step)
+		if attempt == rollbackRetryReportAfter && bi.hub != nil {
+			helpers.LocalCatchErrorSentry(bi.hub, errors.Wrapf(err, "%s: %d attempts failed", step, attempt))
+		}
 
 		select {
 		case <-ctx.Done():
@@ -511,7 +519,9 @@ func (bi *BlockchainIndexer) retryAfterRollback(ctx context.Context, step string
 	}
 }
 
-// needsMigration reports whether header starts a protocol other than the current one.
+// needsMigration reports whether header starts a protocol other than the
+// current one, or is the first block of the chain (level <= 1), which always
+// goes through the migration to create its protocol and vesting contracts.
 func (bi *BlockchainIndexer) needsMigration(header noderpc.Header) bool {
 	return header.Protocol != bi.currentProtocol.Hash || header.Level <= 1
 }

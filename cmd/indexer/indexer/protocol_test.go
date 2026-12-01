@@ -14,6 +14,7 @@ import (
 	"github.com/baking-bad/bcdhub/internal/models/types"
 	"github.com/baking-bad/bcdhub/internal/noderpc"
 	"github.com/baking-bad/bcdhub/internal/postgres/core"
+	"github.com/getsentry/sentry-go"
 	"github.com/pkg/errors"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -255,6 +256,34 @@ func TestReloadStateStopsOnContextDone(t *testing.T) {
 
 	_, err := bi.reloadState(ctx)
 	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestRetryAfterRollbackReportsPersistentError(t *testing.T) {
+	setRollbackRetryDelay(t, time.Millisecond)
+	previous := rollbackRetryReportAfter
+	rollbackRetryReportAfter = 3
+	t.Cleanup(func() { rollbackRetryReportAfter = previous })
+
+	transport := new(capturingTransport)
+	client, err := sentry.NewClient(sentry.ClientOptions{Transport: transport})
+	require.NoError(t, err)
+
+	bi := &BlockchainIndexer{
+		Network: types.Mainnet,
+		hub:     sentry.NewHub(client, sentry.NewScope()),
+	}
+
+	var calls int
+	err = bi.retryAfterRollback(context.Background(), "reload state after rollback", func() error {
+		calls++
+		if calls <= 5 {
+			return errors.New("connection reset")
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, 6, calls)
+	require.Len(t, transport.events, 1, "a persistent error is reported once")
 }
 
 func setRollbackRetryDelay(t *testing.T, d time.Duration) {

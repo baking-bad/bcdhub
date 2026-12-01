@@ -245,8 +245,18 @@ func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
 	s.Require().Equal(prevHash, current.Hash)
 	s.Require().EqualValues(0, current.EndLevel)
 
+	// inTx runs fn in its own committed transaction
+	inTx := func(fn func(tx core.Transaction)) {
+		tx, err := core.NewTransaction(ctx, s.storage.DB)
+		s.Require().NoError(err)
+		defer tx.Close()
+		fn(tx)
+		s.Require().NoError(tx.Commit())
+	}
+
 	// migrate applies an activation block the way the indexer does: the
-	// migration and the block itself are written in one transaction
+	// migration is committed first (migrate), then the block is written in
+	// a transaction of its own (parseAndSaveBlock)
 	migrate := func(current protocol.Protocol, blockHash string) protocol.Protocol {
 		header := noderpc.Header{
 			Level:     activationLevel,
@@ -256,19 +266,20 @@ func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
 			Timestamp: head.Timestamp.Add(time.Minute),
 		}
 
-		tx, err := core.NewTransaction(ctx, s.storage.DB)
-		s.Require().NoError(err)
-		defer tx.Close()
-
-		newProto, err := migration.Do(ctx, tx, current, header)
-		s.Require().NoError(err)
-		s.Require().NoError(tx.Block(ctx, &block.Block{
-			Hash:       header.Hash,
-			Level:      header.Level,
-			Timestamp:  header.Timestamp,
-			ProtocolID: newProto.ID,
-		}))
-		s.Require().NoError(tx.Commit())
+		var newProto protocol.Protocol
+		inTx(func(tx core.Transaction) {
+			var err error
+			newProto, err = migration.Do(ctx, tx, current, header)
+			s.Require().NoError(err)
+		})
+		inTx(func(tx core.Transaction) {
+			s.Require().NoError(tx.Block(ctx, &block.Block{
+				Hash:       header.Hash,
+				Level:      header.Level,
+				Timestamp:  header.Timestamp,
+				ProtocolID: newProto.ID,
+			}))
+		})
 		return newProto
 	}
 
