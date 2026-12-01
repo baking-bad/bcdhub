@@ -51,6 +51,7 @@ var symLinks = map[string]string{
 	"PtSeouLouXkxhg39oWzjxDWaCydNfR3RxCUrNe4Q9Ro8BTehcbh": SymLinkJakarta, // Seoulnet
 	"PtTALLiNtPec7mE7yY4m3k26J8Qukef3E3ehzhfXgFZKGtDdAXu": SymLinkJakarta, // Tallinnnet
 	"PsUshuai9QapM5TGj1JpuVGkdxz5GykdnEvS6Rh8SUVrARvZLCY": SymLinkJakarta, // Ushuaianet
+	"PtUSHuaiA2pg9vB3Lruk6qkuvu55J41qxECxUuNRXj3HDFmykQy": SymLinkJakarta, // Ushuaia
 }
 
 // GetProtoSymLink -
