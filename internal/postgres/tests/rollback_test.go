@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/baking-bad/bcdhub/internal/config"
 	"github.com/baking-bad/bcdhub/internal/models/account"
 	"github.com/baking-bad/bcdhub/internal/models/bigmapdiff"
 	"github.com/baking-bad/bcdhub/internal/models/block"
@@ -11,9 +12,14 @@ import (
 	"github.com/baking-bad/bcdhub/internal/models/stats"
 	"github.com/baking-bad/bcdhub/internal/models/ticket"
 	"github.com/baking-bad/bcdhub/internal/models/types"
+	"github.com/baking-bad/bcdhub/internal/noderpc"
+	"github.com/baking-bad/bcdhub/internal/parsers/protocols"
 	"github.com/baking-bad/bcdhub/internal/postgres"
+	"github.com/baking-bad/bcdhub/internal/postgres/core"
+	"github.com/baking-bad/bcdhub/internal/rollback"
 	"github.com/baking-bad/bcdhub/internal/testsuite"
 	"github.com/shopspring/decimal"
+	"go.uber.org/mock/gomock"
 )
 
 func (s *StorageTestSuite) TestDeleteAll() {
@@ -205,6 +211,113 @@ func (s *StorageTestSuite) TestProtocols() {
 	s.Require().NoError(err)
 	s.Require().EqualValues(0, proto.EndLevel)
 	s.Require().EqualValues("Ps9mPmXaRzmzk35gbAYNCAw6UXdE2qoABTHbN2oEEc1qM7CwT9P", proto.Hash)
+}
+
+func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
+	const (
+		prevHash = "PtHangz2aRngywmSRGGvrcTyMbbdpWdpFKuS4uMWxg2RaH9i1qx"
+		// same sym link: no contract migrations
+		nextHash = "Psithaca2MLRFYargivpo7YvUr7wUDqyxrdhC5CQq78mRvimz6A"
+	)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	ctrl := gomock.NewController(s.T())
+	rpc := noderpc.NewMockINode(ctrl)
+	blockDelay := int64(15)
+	rpc.EXPECT().GetNetworkConstants(gomock.Any(), gomock.Any()).
+		Return(noderpc.Constants{MinimalBlockDelay: &blockDelay}, nil).
+		Times(2)
+	migration := protocols.NewMigration(types.Mainnet, &config.Context{RPC: rpc})
+
+	head, err := s.blocks.Last(ctx)
+	s.Require().NoError(err)
+	activationLevel := head.Level + 1
+
+	current, err := s.protocols.Get(ctx, "", head.Level)
+	s.Require().NoError(err)
+	s.Require().Equal(prevHash, current.Hash)
+	s.Require().EqualValues(0, current.EndLevel)
+
+	inTx := func(fn func(tx core.Transaction)) {
+		tx, err := core.NewTransaction(ctx, s.storage.DB)
+		s.Require().NoError(err)
+		defer tx.Close()
+		fn(tx)
+		s.Require().NoError(tx.Commit())
+	}
+
+	// migration and block are committed separately, as in the indexer
+	migrate := func(current protocol.Protocol, blockHash string) protocol.Protocol {
+		header := noderpc.Header{
+			Level:     activationLevel,
+			Hash:      blockHash,
+			Protocol:  nextHash,
+			ChainID:   current.ChainID,
+			Timestamp: head.Timestamp.Add(time.Minute),
+		}
+
+		var newProto protocol.Protocol
+		inTx(func(tx core.Transaction) {
+			var err error
+			newProto, err = migration.Do(ctx, tx, current, header)
+			s.Require().NoError(err)
+		})
+		inTx(func(tx core.Transaction) {
+			s.Require().NoError(tx.Block(ctx, &block.Block{
+				Hash:       header.Hash,
+				Level:      header.Level,
+				Timestamp:  header.Timestamp,
+				ProtocolID: newProto.ID,
+			}))
+		})
+		return newProto
+	}
+
+	orphanProto := migrate(current, "BLorphanActivationBlock")
+
+	orphanState, err := s.blocks.Last(ctx)
+	s.Require().NoError(err)
+	s.Require().EqualValues(activationLevel, orphanState.Level)
+
+	saver, err := postgres.NewRollback(s.storage.DB)
+	s.Require().NoError(err)
+	s.Require().NoError(
+		rollback.NewManager(s.storage, s.blocks, saver, s.stats).
+			Rollback(ctx, types.Mainnet, orphanState, head.Level),
+	)
+
+	_, err = s.protocols.GetByID(ctx, orphanProto.ID)
+	s.Require().True(s.storage.IsRecordNotFound(err), "the rollback must delete the orphaned protocol")
+
+	state, err := s.blocks.Last(ctx)
+	s.Require().NoError(err)
+	s.Require().Equal(head.Level, state.Level)
+
+	reloaded, err := s.protocols.Get(ctx, "", state.Level)
+	s.Require().NoError(err)
+	s.Require().Equal(prevHash, reloaded.Hash)
+	s.Require().EqualValues(0, reloaded.EndLevel)
+
+	newProto := migrate(reloaded, "BLnewActivationBlock")
+	s.Require().NotEqual(orphanProto.ID, newProto.ID)
+
+	prev, err := s.protocols.Get(ctx, prevHash, -1)
+	s.Require().NoError(err)
+	s.Require().Equal(activationLevel-1, prev.EndLevel)
+
+	next, err := s.protocols.Get(ctx, nextHash, -1)
+	s.Require().NoError(err)
+	s.Require().Equal(newProto.ID, next.ID)
+	s.Require().Equal(activationLevel, next.StartLevel)
+	s.Require().EqualValues(0, next.EndLevel)
+	s.Require().EqualValues(15, next.TimeBetweenBlocks)
+
+	last, err := s.blocks.Last(ctx)
+	s.Require().NoError(err)
+	s.Require().Equal("BLnewActivationBlock", last.Hash)
+	s.Require().Equal(next.ID, last.ProtocolID)
 }
 
 func (s *StorageTestSuite) TestRollbackUpdateStats() {
