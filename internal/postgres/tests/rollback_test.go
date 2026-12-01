@@ -213,15 +213,10 @@ func (s *StorageTestSuite) TestProtocols() {
 	s.Require().EqualValues("Ps9mPmXaRzmzk35gbAYNCAw6UXdE2qoABTHbN2oEEc1qM7CwT9P", proto.Hash)
 }
 
-// TestProtocolsRemigrationAfterRollback reproduces a reorg on a protocol
-// activation block with the real migration and rollback code: migrate to a new
-// protocol, roll the activation block back, reload the current protocol as the
-// indexer does, and migrate to the same protocol again on the new activation
-// block.
 func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
 	const (
 		prevHash = "PtHangz2aRngywmSRGGvrcTyMbbdpWdpFKuS4uMWxg2RaH9i1qx"
-		// same sym link as prevHash: no contract migrations, which need more RPC data
+		// same sym link: no contract migrations
 		nextHash = "Psithaca2MLRFYargivpo7YvUr7wUDqyxrdhC5CQq78mRvimz6A"
 	)
 
@@ -245,7 +240,6 @@ func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
 	s.Require().Equal(prevHash, current.Hash)
 	s.Require().EqualValues(0, current.EndLevel)
 
-	// inTx runs fn in its own committed transaction
 	inTx := func(fn func(tx core.Transaction)) {
 		tx, err := core.NewTransaction(ctx, s.storage.DB)
 		s.Require().NoError(err)
@@ -254,9 +248,7 @@ func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
 		s.Require().NoError(tx.Commit())
 	}
 
-	// migrate applies an activation block the way the indexer does: the
-	// migration is committed first (migrate), then the block is written in
-	// a transaction of its own (parseAndSaveBlock)
+	// migration and block are committed separately, as in the indexer
 	migrate := func(current protocol.Protocol, blockHash string) protocol.Protocol {
 		header := noderpc.Header{
 			Level:     activationLevel,
@@ -285,7 +277,6 @@ func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
 
 	orphanProto := migrate(current, "BLorphanActivationBlock")
 
-	// reorg: roll the activation block back
 	orphanState, err := s.blocks.Last(ctx)
 	s.Require().NoError(err)
 	s.Require().EqualValues(activationLevel, orphanState.Level)
@@ -300,8 +291,6 @@ func (s *StorageTestSuite) TestProtocolsRemigrationAfterRollback() {
 	_, err = s.protocols.GetByID(ctx, orphanProto.ID)
 	s.Require().True(s.storage.IsRecordNotFound(err), "the rollback must delete the orphaned protocol")
 
-	// the indexer reloads the protocol of the new state: the previous one,
-	// so the new activation block is not skipped as already migrated
 	state, err := s.blocks.Last(ctx)
 	s.Require().NoError(err)
 	s.Require().Equal(head.Level, state.Level)

@@ -67,9 +67,6 @@ func TestRefreshProtocolError(t *testing.T) {
 	require.EqualValues(t, 5*time.Second, bi.blockTime.Load())
 }
 
-// TestNeedsMigrationAfterRollback reproduces the reorg on an activation block:
-// before the fix the cached P2 survived the rollback and the new activation block
-// with P2 skipped the migration.
 func TestNeedsMigrationAfterRollback(t *testing.T) {
 	ctrl := gomock.NewController(t)
 	protocols := mockprotocol.NewMockRepository(ctrl)
@@ -108,9 +105,7 @@ func TestNeedsMigration(t *testing.T) {
 	}
 }
 
-// newUnreachableStorage returns storage whose transactions never start: every
-// call made with a cancelled context fails before touching the network, which
-// lets a test see that doMigration reached the migration step.
+// newUnreachableStorage fails every call made with a cancelled context
 func newUnreachableStorage(t *testing.T) *core.Postgres {
 	t.Helper()
 	sqlDB, err := sql.Open("pgx", "postgres://user:password@127.0.0.1:1/db")
@@ -127,7 +122,6 @@ func TestDoMigration(t *testing.T) {
 			Network:         types.Mainnet,
 			currentProtocol: protocol.Protocol{Hash: protoP2},
 		}
-		// no storage: reaching the migration would panic
 		require.NoError(t, bi.doMigration(context.Background(), noderpc.Header{Level: 100, Protocol: protoP2}))
 	})
 

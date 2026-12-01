@@ -32,13 +32,8 @@ import (
 var errBcdQuit = errors.New("bcd-quit")
 var errSameLevel = errors.New("Same level")
 
-// rollbackRetryDelay is the pause between attempts to reload the indexer
-// state and protocol after a committed rollback.
 var rollbackRetryDelay = time.Second
 
-// rollbackRetryReportAfter is the number of failed attempts after which a
-// retried step is reported to Sentry: an error that persists this long is no
-// longer a transient one.
 var rollbackRetryReportAfter = 10
 
 // BlockchainIndexer -
@@ -47,9 +42,7 @@ type BlockchainIndexer struct {
 
 	receiver *Receiver
 
-	// mx serializes block processing in indexBlock with the rollback that
-	// process() starts when the node is behind, and guards state,
-	// currentProtocol and blocks between them.
+	// mx guards state, currentProtocol and blocks
 	mx              sync.Mutex
 	state           block.Block
 	currentProtocol protocol.Protocol
@@ -155,8 +148,6 @@ func (bi *BlockchainIndexer) init(ctx context.Context, db *core.Postgres) error 
 	return nil
 }
 
-// createInitialProtocol creates the protocol of the first indexed block when
-// the database has none yet.
 func (bi *BlockchainIndexer) createInitialProtocol(ctx context.Context, stateLevel int64) (protocol.Protocol, error) {
 	header, err := bi.RPC.GetHeader(ctx, helpers.Max(bi.startLevel, stateLevel))
 	if err != nil {
@@ -347,9 +338,6 @@ func (bi *BlockchainIndexer) indexBlock(ctx context.Context) {
 	}
 }
 
-// processBlocks stores a received block and indexes all consecutive blocks
-// that are ready, rolling back when a block does not extend the current state.
-// It returns false when indexing must stop.
 func (bi *BlockchainIndexer) processBlocks(ctx context.Context, newBlock *Block) bool {
 	bi.mx.Lock()
 	defer bi.mx.Unlock()
@@ -370,8 +358,7 @@ func (bi *BlockchainIndexer) processBlocks(ctx context.Context, newBlock *Block)
 					}
 					return false
 				}
-				// the in-memory state may not match the database after a failed
-				// rollback: index nothing else until the next attempt
+				// state may not match the database: wait for the next attempt
 				delete(bi.blocks, block.Header.Level)
 				return true
 			}
@@ -457,16 +444,11 @@ func (bi *BlockchainIndexer) parseAndSaveBlock(ctx context.Context, block *Block
 	return nil
 }
 
-// setCurrentProtocol makes proto the protocol new blocks are written with and
-// derives the block time from it.
 func (bi *BlockchainIndexer) setCurrentProtocol(proto protocol.Protocol) {
 	bi.currentProtocol = proto
 	bi.blockTime.Store(proto.TimeBetweenBlocks * int64(time.Second))
 }
 
-// refreshProtocol reloads the protocol active at level from storage into memory.
-// It must run after a rollback: the rollback may delete the protocol activated
-// in a rolled-back block, and the cached one would then point to a removed row.
 func (bi *BlockchainIndexer) refreshProtocol(ctx context.Context, level int64) error {
 	proto, err := bi.Protocols.Get(ctx, "", level)
 	if err != nil {
@@ -476,18 +458,12 @@ func (bi *BlockchainIndexer) refreshProtocol(ctx context.Context, level int64) e
 	return nil
 }
 
-// reloadProtocol refreshes the current protocol after a rollback, retrying
-// until it succeeds or ctx is done. Indexing cannot go on without it: the
-// cached protocol may be a row the rollback has just deleted.
 func (bi *BlockchainIndexer) reloadProtocol(ctx context.Context, level int64) error {
 	return bi.retryAfterRollback(ctx, "reload protocol after rollback", func() error {
 		return bi.refreshProtocol(ctx, level)
 	})
 }
 
-// reloadState reads the last indexed block after a rollback, retrying until
-// it succeeds or ctx is done. The rollback is already committed, so the
-// in-memory state must not keep the rolled-back level.
 func (bi *BlockchainIndexer) reloadState(ctx context.Context) (block.Block, error) {
 	var state block.Block
 	err := bi.retryAfterRollback(ctx, "reload state after rollback", func() (err error) {
@@ -497,9 +473,6 @@ func (bi *BlockchainIndexer) reloadState(ctx context.Context) (block.Block, erro
 	return state, err
 }
 
-// retryAfterRollback runs fn every rollbackRetryDelay until it succeeds or ctx
-// is done. It is used for the steps that follow a committed rollback: if one of
-// them gave up, the in-memory state would no longer match the database.
 func (bi *BlockchainIndexer) retryAfterRollback(ctx context.Context, step string, fn func() error) error {
 	for attempt := 1; ; attempt++ {
 		err := fn()
@@ -519,9 +492,6 @@ func (bi *BlockchainIndexer) retryAfterRollback(ctx context.Context, step string
 	}
 }
 
-// needsMigration reports whether header starts a protocol other than the
-// current one, or is the first block of the chain (level <= 1), which always
-// goes through the migration to create its protocol and vesting contracts.
 func (bi *BlockchainIndexer) needsMigration(header noderpc.Header) bool {
 	return header.Protocol != bi.currentProtocol.Hash || header.Level <= 1
 }
@@ -565,7 +535,6 @@ func (bi *BlockchainIndexer) migrate(ctx context.Context, head noderpc.Header) e
 	return nil
 }
 
-// currentState returns a copy of the indexer state safe to read from any goroutine.
 func (bi *BlockchainIndexer) currentState() block.Block {
 	bi.mx.Lock()
 	defer bi.mx.Unlock()
@@ -579,9 +548,7 @@ func (bi *BlockchainIndexer) Rollback(ctx context.Context) error {
 	return bi.rollback(ctx)
 }
 
-// rollbackIfAhead rolls back if the indexer is still ahead of the node at headLevel.
-// The check and the rollback run under one lock, so a rollback that indexBlock
-// has just finished is not repeated.
+// rollbackIfAhead checks and rolls back under one lock, so a rollback just done by indexBlock is not repeated
 func (bi *BlockchainIndexer) rollbackIfAhead(ctx context.Context, headLevel int64) error {
 	bi.mx.Lock()
 	defer bi.mx.Unlock()
@@ -609,10 +576,7 @@ func (bi *BlockchainIndexer) rollback(ctx context.Context) error {
 		return err
 	}
 
-	// the rollback is committed: from here on the in-memory state and protocol
-	// must follow it, so their reloads are retried until they succeed. They
-	// give up only when ctx is done, that is when the indexer stops; the state
-	// is assigned after the protocol so that it never moves with a stale one.
+	// the rollback is committed: retry the reloads, set the state only after the protocol
 	newState, err := bi.reloadState(ctx)
 	if err != nil {
 		return err
