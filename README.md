@@ -10,14 +10,14 @@ Backend for the [Better Call Dev](https://better-call.dev) contract explorer & d
 
 ### Sandbox
 
-The simplest way is just to copy the `docker-compose.flexesa.yml` to your project.
+The simplest way is just to copy the `docker-compose.sandbox.yml` (and `build/sandbox/tezbox-node.hjson` it mounts) to your project. The chain is run by [TezBox](https://github.com/tez-capital/tezbox) with the Ushuaia protocol.
 
 Make sure you have the latest images and run the compose:
 ```
 make sandbox-pull
-make flextesa-sandbox
+make sandbox
 ```
-Sandbox UI is now available at http://localhost:8000
+Sandbox UI is now available at http://localhost:8000, node RPC at http://localhost:20000
 
 
 In order to stop or reset sandbox:
@@ -26,7 +26,7 @@ make sandbox-down
 make sandbox-clear
 ```
 
-To use custom node URL just change `SANDBOX_NODE_URI` in the docker-compose.flextesa.yml to the appropriate one.
+To use custom node URL just change `SANDBOX_NODE_URI` in the docker-compose.sandbox.yml to the appropriate one, and set `SANDBOX_PUBLIC_NODE_URI` (used by the GUI in the browser, default `http://localhost:20000`) for the `api` service.
 
 ## Read more
 

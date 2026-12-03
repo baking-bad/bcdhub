@@ -31,7 +31,8 @@ api:
     ga_enabled: false
     sandbox_mode: true
     rpc:
-      sandboxnet: ${SANDBOX_NODE_URI:-http://127.0.0.1:20000}
+      # node RPC as the browser sees it (SANDBOX_NODE_URI may be a docker-internal host)
+      sandboxnet: ${SANDBOX_PUBLIC_NODE_URI:-http://localhost:20000}
   networks:
     - sandboxnet
 

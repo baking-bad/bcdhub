@@ -1,6 +1,7 @@
 package protocols
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/baking-bad/bcdhub/internal/bcd"
@@ -131,19 +132,9 @@ func (m Migration) vestingMigration(ctx context.Context, _ models.Transaction, h
 			continue
 		}
 
-		data, err := m.ctx.RPC.GetContractData(ctx, address, head.Level)
+		data, err := getBootstrapContractData(ctx, m.ctx.RPC, address, head.Level)
 		if err != nil {
 			return err
-		}
-
-		// Native (protocol-built-in) contracts, e.g. the one Ushuaia creates at
-		// activation, have no `script` in the contract info: their code is
-		// served by the dedicated `/script` endpoint only.
-		if len(data.RawScript) == 0 {
-			data.RawScript, err = m.ctx.RPC.GetRawScript(ctx, address, head.Level)
-			if err != nil {
-				return errors.Wrapf(err, "receiving script of %s", address)
-			}
 		}
 
 		if err := p.Parse(ctx, data, head, address, store); err != nil {
@@ -209,4 +200,23 @@ func (m Migration) standartMigration(ctx context.Context, currentProtocol, newPr
 		err = tx.ToJakarta(ctx)
 	}
 	return err
+}
+
+// getBootstrapContractData returns the contract info together with its script.
+// Native (protocol-built-in) contracts, e.g. the one Ushuaia creates at
+// activation, have no `script` (absent or null) in the contract info: their
+// code is served by the dedicated `/script` endpoint only.
+func getBootstrapContractData(ctx context.Context, rpc noderpc.INode, address string, level int64) (noderpc.ContractData, error) {
+	data, err := rpc.GetContractData(ctx, address, level)
+	if err != nil {
+		return data, err
+	}
+
+	if script := bytes.TrimSpace(data.RawScript); len(script) == 0 || bytes.Equal(script, []byte("null")) {
+		data.RawScript, err = rpc.GetRawScript(ctx, address, level)
+		if err != nil {
+			return data, errors.Wrapf(err, "receiving script of %s", address)
+		}
+	}
+	return data, nil
 }
