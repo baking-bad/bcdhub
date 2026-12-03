@@ -95,10 +95,12 @@ There are several predefined configurations serving different purposes.
 * Run services `make {service}` (where service is one of `api` `indexer`)
 
 #### Sandbox `bcdbox`
-* `/configs/sandbox.yml` file is used
-* Start via `COMPOSE_PROJECT_NAME=bcd-box docker-compose -f docker-compose.sandbox.yml up -d --build`
-* Stop via `COMPOSE_PROJECT_NAME=bcd-box docker-compose -f docker-compose.sandbox.yml down`
-
+* `/configs/sandbox.yml` file is used, `docker-compose.sandbox.yml` describes the stack
+* Tezos chain: [TezBox](https://github.com/tez-capital/tezbox) (`ghcr.io/tez-capital/tezbox`, tag via `TEZBOX_TAG`, default `tezos-v25.2`) runs an `archive` node, activates Ushuaia (`U`) and bakes a block every 4 seconds; RPC on `127.0.0.1:20000`
+* `build/sandbox/tezbox-node.hjson` replaces TezBox's `configuration/services/node.hjson` to enable CORS for the GUI (stock file + `--cors-*` flags; keep it in sync when bumping `TEZBOX_TAG`)
+* Chain data lives in the `node` volume; `api` and `indexer` start once the node has block 1 (healthcheck), i.e. once the protocol is activated
+* Start via `make sandbox` (`make sandbox-pull` to update images), GUI at http://localhost:8000, API at http://localhost:15000
+* Stop via `make sandbox-down`, wipe chain & database via `make sandbox-clear` (the node and the database volumes must be cleared together)
 
 ## Running
 

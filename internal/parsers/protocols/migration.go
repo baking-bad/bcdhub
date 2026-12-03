@@ -136,6 +136,16 @@ func (m Migration) vestingMigration(ctx context.Context, _ models.Transaction, h
 			return err
 		}
 
+		// Native (protocol-built-in) contracts, e.g. the one Ushuaia creates at
+		// activation, have no `script` in the contract info: their code is
+		// served by the dedicated `/script` endpoint only.
+		if len(data.RawScript) == 0 {
+			data.RawScript, err = m.ctx.RPC.GetRawScript(ctx, address, head.Level)
+			if err != nil {
+				return errors.Wrapf(err, "receiving script of %s", address)
+			}
+		}
+
 		if err := p.Parse(ctx, data, head, address, store); err != nil {
 			return err
 		}
