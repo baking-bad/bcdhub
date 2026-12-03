@@ -202,10 +202,7 @@ func (m Migration) standartMigration(ctx context.Context, currentProtocol, newPr
 	return err
 }
 
-// getBootstrapContractData returns the contract info together with its script.
-// Native (protocol-built-in) contracts, e.g. the one Ushuaia creates at
-// activation, have no `script` (absent or null) in the contract info: their
-// code is served by the dedicated `/script` endpoint only.
+// getBootstrapContractData - native contracts have no script in contract info, it is served by `/script` only
 func getBootstrapContractData(ctx context.Context, rpc noderpc.INode, address string, level int64) (noderpc.ContractData, error) {
 	data, err := rpc.GetContractData(ctx, address, level)
 	if err != nil {

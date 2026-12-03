@@ -1,7 +1,3 @@
-// Full replacement of tezbox configuration/services/node.hjson (tezos-v25.2):
-// the stock file plus CORS for the GUI. Mounted into /tezbox/configuration,
-// because an override in /tezbox/overrides leaves a second, partial copy of
-// the service definition and the node does not start.
 {
     executable: octez-node
     args: [

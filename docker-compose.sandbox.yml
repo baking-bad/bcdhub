@@ -61,7 +61,6 @@ services:
     depends_on:
       db:
         condition: service_started
-      # the indexer gives up if the chain has no block 1 at startup
       node:
         condition: service_healthy
     networks:
@@ -80,16 +79,14 @@ services:
   node:
     restart: always
     container_name: sandbox
-    # node, protocol activation and bakers in one image: https://github.com/tez-capital/tezbox
     image: ghcr.io/tez-capital/tezbox:${TEZBOX_TAG:-tezos-v25.2}
-    command: ["U"] # Ushuaia
+    command: ["U"]
     ports:
       - 127.0.0.1:20000:20000
     volumes:
       - node:/tezbox/context/data
       - ./build/sandbox/tezbox-node.hjson:/tezbox/configuration/services/node.hjson:ro
     healthcheck:
-      # block 1 exists once the protocol is activated
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:20000/chains/main/blocks/1/header"]
       interval: 2s
       timeout: 2s
