@@ -28,10 +28,13 @@ client import secret key bootstrap4 unencrypted:edsk2uqQB9AY4FvioK2YMdfmyMrer5R8
 client import secret key bootstrap5 unencrypted:edsk4QLrcijEffxV31gGdN2HU7UpyJjA8drFoNcmnB28n89YjPNRFm --force >/dev/null
 
 level=$(client rpc get /chains/main/blocks/head/header | sed -n 's/.*"level": *\([0-9]*\).*/\1/p')
+[ -n "$level" ] || { echo "Cannot read head level from $NODE_URI" >&2; exit 1; }
 if [ "$level" = "0" ]; then
     parameters="$BASE_DIR/parameters.json"
     sed "s/\"minimal_block_delay\": *\"[0-9]*\"/\"minimal_block_delay\": \"$BLOCK_TIME\"/" \
         "$PROTOCOL_PARAMETERS" > "$parameters"
+    grep -q "\"minimal_block_delay\": *\"$BLOCK_TIME\"" "$parameters" \
+        || { echo "Cannot set minimal_block_delay in $PROTOCOL_PARAMETERS" >&2; exit 1; }
     echo "Activating protocol $PROTOCOL, block time ${BLOCK_TIME}s"
     client -block genesis activate protocol "$PROTOCOL" \
         with fitness 1 and key activator and parameters "$parameters"
