@@ -1,4 +1,3 @@
-version: "3.6"
 services:
   db:
     image: timescale/timescaledb:latest-pg15
@@ -10,7 +9,7 @@ services:
       - POSTGRES_DB=bcd
       - PGDATA=/var/lib/postgresql/data/pgdata
     volumes:
-      - db:/var/lib/postgresql/data 
+      - db:/var/lib/postgresql/data
     ports:
       - 127.0.0.1:${POSTGRES_PORT:-5432}:5432
     networks:
@@ -29,9 +28,13 @@ services:
       - POSTGRES_USER=root
       - POSTGRES_PASSWORD=root
       - SANDBOX_NODE_URI=http://sandbox:20000
+      - SANDBOX_PUBLIC_NODE_URI=${SANDBOX_PUBLIC_NODE_URI:-http://localhost:20000}
       - SANDBOX_IPFS_GATEWAY=https://cloudflare-ipfs.com
     depends_on:
-      - db
+      db:
+        condition: service_started
+      node:
+        condition: service_healthy
     ports:
       - "127.0.0.1:15000:14000"
     volumes:
@@ -57,7 +60,10 @@ services:
       - SANDBOX_NODE_URI=http://sandbox:20000
       - SANDBOX_IPFS_GATEWAY=https://cloudflare-ipfs.com
     depends_on:
-      - db
+      db:
+        condition: service_started
+      node:
+        condition: service_healthy
     networks:
       - internal-network
     volumes:
@@ -71,18 +77,22 @@ services:
     tmpfs:
       - /tmp:size=64m,mode=1777
 
-  flextesa:
+  node:
     restart: always
     container_name: sandbox
-    image: oxheadalpha/flextesa:test-multi-arch-00
-    command: hangzbox start
-    environment:
-      - block_time=4
-      - flextesa_node_cors_origin=*
+    image: ghcr.io/tez-capital/tezbox:${TEZBOX_TAG:-tezos-v25.2}
+    command: ["U"]
     ports:
       - 127.0.0.1:20000:20000
-    expose:
-      - 20000/tcp
+    volumes:
+      - node:/tezbox/context/data
+      - ./build/sandbox/tezbox-node.hjson:/tezbox/configuration/services/node.hjson:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:20000/chains/main/blocks/1/header"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+      start_period: 10s
     networks:
       - internal-network
     logging: *bcd-logging
@@ -103,7 +113,8 @@ volumes:
   bcdshare:
   db:
     driver: local
-    
+  node:
+
 networks:
   internal-network:
     driver: bridge

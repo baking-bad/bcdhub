@@ -79,16 +79,16 @@ ps:
 	docker ps --format "table {{.Names}}\t{{.RunningFor}}\t{{.Status}}\t{{.Ports}}"
 
 sandbox-pull:
-	TAG=master docker-compose -f docker-compose.flextesa.yml pull
+	TAG=master docker-compose -f docker-compose.sandbox.yml pull
 
-flextesa-sandbox:
-	COMPOSE_PROJECT_NAME=bcdbox TAG=master docker-compose -f docker-compose.flextesa.yml up -d
+sandbox:
+	COMPOSE_PROJECT_NAME=bcdbox TAG=master docker-compose -f docker-compose.sandbox.yml up -d
 
 sandbox-down:
-	COMPOSE_PROJECT_NAME=bcdbox docker-compose -f docker-compose.flextesa.yml down
+	COMPOSE_PROJECT_NAME=bcdbox docker-compose -f docker-compose.sandbox.yml down
 
 sandbox-clear:
-	COMPOSE_PROJECT_NAME=bcdbox docker-compose -f docker-compose.flextesa.yml down -v
+	COMPOSE_PROJECT_NAME=bcdbox docker-compose -f docker-compose.sandbox.yml down -v
 
 generate:
 	go generate ./...

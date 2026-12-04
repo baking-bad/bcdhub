@@ -34,9 +34,9 @@ golangci-lint run ./internal/bcd/...   # scoped
 # in internal/models/*/repository.go)
 go generate ./...
 
-# Sandbox environment (flextesa)
+# Sandbox environment (TezBox, see docs/developer.md)
 make sandbox-pull
-make flextesa-sandbox   # http://localhost:8000
+make sandbox            # GUI http://localhost:8000, node RPC :20000
 make sandbox-down
 make sandbox-clear
 ```

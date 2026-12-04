@@ -1,6 +1,7 @@
 package protocols
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/baking-bad/bcdhub/internal/bcd"
@@ -131,7 +132,7 @@ func (m Migration) vestingMigration(ctx context.Context, _ models.Transaction, h
 			continue
 		}
 
-		data, err := m.ctx.RPC.GetContractData(ctx, address, head.Level)
+		data, err := getBootstrapContractData(ctx, m.ctx.RPC, address, head.Level)
 		if err != nil {
 			return err
 		}
@@ -199,4 +200,20 @@ func (m Migration) standartMigration(ctx context.Context, currentProtocol, newPr
 		err = tx.ToJakarta(ctx)
 	}
 	return err
+}
+
+// getBootstrapContractData - native contracts have no script in contract info, it is served by `/script` only
+func getBootstrapContractData(ctx context.Context, rpc noderpc.INode, address string, level int64) (noderpc.ContractData, error) {
+	data, err := rpc.GetContractData(ctx, address, level)
+	if err != nil {
+		return data, err
+	}
+
+	if script := bytes.TrimSpace(data.RawScript); len(script) == 0 || bytes.Equal(script, []byte("null")) {
+		data.RawScript, err = rpc.GetRawScript(ctx, address, level)
+		if err != nil {
+			return data, errors.Wrapf(err, "receiving script of %s", address)
+		}
+	}
+	return data, nil
 }
