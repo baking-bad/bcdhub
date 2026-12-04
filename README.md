@@ -10,23 +10,46 @@ Backend for the [Better Call Dev](https://better-call.dev) contract explorer & d
 
 ### Sandbox
 
-The simplest way is just to copy the `docker-compose.sandbox.yml` (and `build/sandbox/tezbox-node.hjson` it mounts) to your project. The chain is run by [TezBox](https://github.com/tez-capital/tezbox) with the Ushuaia protocol.
+A local Tezos chain (Octez v26 [sandboxed node](https://github.com/baking-bad/sandboxed-node) and baker, protocol Ushuaia `PtUSHuai`, a block every 4 seconds) with the BCD indexer, API and GUI on top. Requires Docker with Compose v2 (`docker compose`).
 
-Make sure you have the latest images and run the compose:
+Download the compose file and the baker script it mounts into an empty directory:
+```bash
+mkdir bcdbox && cd bcdbox
+curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/baking-bad/bcdhub/master/docker-compose.sandbox.yml
+curl -fsSL --create-dirs -o build/sandbox/baker.sh https://raw.githubusercontent.com/baking-bad/bcdhub/master/build/sandbox/baker.sh
 ```
+
+Pull the images and start the sandbox (`TAG` selects the BCD images, `master` is the latest build):
+```bash
+export TAG=master    # PowerShell: $env:TAG = "master"
+docker compose -p bcdbox pull
+docker compose -p bcdbox up -d
+```
+The first start takes about half a minute: the API and the indexer wait until the node has activated the protocol. Then:
+* GUI: http://localhost:8000
+* API: http://localhost:15000/v1
+* node RPC: http://localhost:20000
+
+Stop the sandbox, or stop it and wipe the chain and the database (they must be wiped together):
+```bash
+docker compose -p bcdbox down
+docker compose -p bcdbox down -v
+```
+
+#### From a clone of this repository
+
+```bash
+git checkout master && git pull
 make sandbox-pull
 make sandbox
 ```
-Sandbox UI is now available at http://localhost:8000, node RPC at http://localhost:20000
+Same URLs as above. Stop with `make sandbox-down`, stop and wipe the chain and the database with `make sandbox-clear`.
 
+* The make targets call the standalone `docker-compose` binary (shipped with Docker Desktop). If you only have the `docker compose` plugin, use the `docker compose -p bcdbox ...` commands from the previous section with `-f docker-compose.sandbox.yml` added.
+* On Windows run `make` from Git Bash or WSL, not from PowerShell or cmd.
+* If you ran the sandbox before it moved to Octez v26, run `make sandbox-clear` once after `git pull`: the old chain can't be reused.
 
-In order to stop or reset sandbox:
-```
-make sandbox-down
-make sandbox-clear
-```
-
-To use custom node URL just change `SANDBOX_NODE_URI` in the docker-compose.sandbox.yml to the appropriate one, and set `SANDBOX_PUBLIC_NODE_URI` (the node URL the GUI uses from the browser, default `http://localhost:20000`) in your shell or `.env` before starting the compose.
+To use a custom node, change `SANDBOX_NODE_URI` of the `api` and `indexer` services in the compose file, and set `SANDBOX_PUBLIC_NODE_URI` (the node URL the GUI uses from the browser, default `http://localhost:20000`) in your shell or `.env` before starting the compose.
 
 ## Read more
 

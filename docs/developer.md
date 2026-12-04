@@ -96,10 +96,11 @@ There are several predefined configurations serving different purposes.
 
 #### Sandbox `bcdbox`
 * `/configs/sandbox.yml` file is used, `docker-compose.sandbox.yml` describes the stack
-* Tezos chain: [TezBox](https://github.com/tez-capital/tezbox) (`ghcr.io/tez-capital/tezbox`, tag via `TEZBOX_TAG`, default `tezos-v25.2`) runs an `archive` node, activates Ushuaia (`U`) and bakes a block every 4 seconds; RPC on `127.0.0.1:20000`
-* `build/sandbox/tezbox-node.hjson` replaces TezBox's `configuration/services/node.hjson` to enable CORS for the GUI (stock file + `--cors-*` flags; keep it in sync when bumping `TEZBOX_TAG`)
+* Tezos node: [`bakingbad/sandboxed-node`](https://github.com/baking-bad/sandboxed-node) (plain `octez-node --sandbox`, run in `archive` history mode with CORS for the GUI); RPC on `127.0.0.1:20000`
+* `baker` service (`tezos/tezos` image, script `build/sandbox/baker.sh`): on a fresh chain activates Ushuaia (`PtUSHuai...`) with the stock sandbox parameters and the well-known sandbox keys, then bakes with the five bootstrap accounts; `BLOCK_TIME` (default 4 seconds) sets `minimal_block_delay`
+* `OCTEZ_VERSION` (default `v26.0`) selects both images; they must match, and the protocol must be in that release and supported by BCDHub
 * The GUI talks to the node RPC from the browser at `SANDBOX_PUBLIC_NODE_URI` (default `http://localhost:20000`), the services inside docker use `SANDBOX_NODE_URI` (`http://sandbox:20000`)
-* Chain data lives in the `node` volume; `api` and `indexer` start once the node has block 1 (healthcheck), i.e. once the protocol is activated
+* Chain data lives in the `node` volume and survives `make sandbox-down` (the baker skips activation on a running chain); `api` and `indexer` start once the node has block 1 (healthcheck), i.e. once the protocol is activated
 * Start via `make sandbox` (`make sandbox-pull` to update images), GUI at http://localhost:8000, API at http://localhost:15000
 * Stop via `make sandbox-down`, wipe chain & database via `make sandbox-clear` (the node and the database volumes must be cleared together)
 

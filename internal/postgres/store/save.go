@@ -162,9 +162,24 @@ func (store *Store) saveMigrations(ctx context.Context, tx models.Transaction) e
 		return nil
 	}
 
+	contractIDs := make(map[string]int64, len(store.Contracts))
+	for _, c := range store.Contracts {
+		contractIDs[c.Account.Address] = c.ID
+	}
+
 	for i := range store.Migrations {
-		if store.Migrations[i].ContractID == 0 {
+		if store.Migrations[i].ContractID != 0 {
+			continue
+		}
+		if store.Migrations[i].Contract.ID != 0 {
 			store.Migrations[i].ContractID = store.Migrations[i].Contract.ID
+			continue
+		}
+		address := store.Migrations[i].Contract.Account.Address
+		if id, ok := contractIDs[address]; ok && id != 0 {
+			store.Migrations[i].ContractID = id
+		} else {
+			return errors.Errorf("unknown migration contract: %s", address)
 		}
 	}
 

@@ -80,19 +80,35 @@ services:
   node:
     restart: always
     container_name: sandbox
-    image: ghcr.io/tez-capital/tezbox:${TEZBOX_TAG:-tezos-v25.2}
-    command: ["U"]
+    image: bakingbad/sandboxed-node:${OCTEZ_VERSION:-v26.0}
+    command:
+      - --history-mode=archive
+      - --rpc-addr=0.0.0.0:20000
+      - --cors-origin=*
+      - --cors-header=Content-Type
     ports:
       - 127.0.0.1:20000:20000
     volumes:
-      - node:/tezbox/context/data
-      - ./build/sandbox/tezbox-node.hjson:/tezbox/configuration/services/node.hjson:ro
+      - node:/tezos/sandbox
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:20000/chains/main/blocks/1/header"]
       interval: 2s
       timeout: 2s
       retries: 60
       start_period: 10s
+    networks:
+      - internal-network
+    logging: *bcd-logging
+
+  baker:
+    restart: always
+    image: tezos/tezos:octez-${OCTEZ_VERSION:-v26.0}
+    entrypoint: ["/bin/sh", "/scripts/baker.sh"]
+    environment:
+      - NODE_URI=http://sandbox:8732
+      - BLOCK_TIME=${BLOCK_TIME:-4}
+    volumes:
+      - ./build/sandbox/baker.sh:/scripts/baker.sh:ro
     networks:
       - internal-network
     logging: *bcd-logging
