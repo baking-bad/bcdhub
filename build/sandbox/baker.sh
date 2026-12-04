@@ -1,13 +1,6 @@
 #!/bin/sh
-# Activates the protocol on a fresh bakingbad/sandboxed-node and bakes blocks
-# with the bootstrap accounts. Runs in the tezos/tezos image of the same Octez
-# version, which ships octez-client, the bakers and the sandbox parameters of
-# every active protocol. Safe to restart: the protocol is activated only while
-# the chain is still at genesis.
-#
-# All keys are the public, well-known Tezos sandbox keys (Octez tezt/lib_tezos
-# constant.ml and account.ml); the activator key is the genesis key hard-coded
-# in the node's sandbox.json.
+# Activates the protocol on a fresh sandbox node, then bakes with the
+# bootstrap accounts. All keys are the well-known public sandbox keys.
 set -eu
 
 NODE_URI=${NODE_URI:-http://sandbox:8732}
@@ -36,7 +29,6 @@ client import secret key bootstrap5 unencrypted:edsk4QLrcijEffxV31gGdN2HU7UpyJjA
 
 level=$(client rpc get /chains/main/blocks/head/header | sed -n 's/.*"level": *\([0-9]*\).*/\1/p')
 if [ "$level" = "0" ]; then
-    # the stock sandbox parameters bake a block every second
     parameters="$BASE_DIR/parameters.json"
     sed "s/\"minimal_block_delay\": *\"[0-9]*\"/\"minimal_block_delay\": \"$BLOCK_TIME\"/" \
         "$PROTOCOL_PARAMETERS" > "$parameters"
@@ -48,7 +40,6 @@ else
 fi
 
 echo "Starting baker"
-# protocol-agnostic baker: follows protocol switches by itself
 exec octez-baker --base-dir "$BASE_DIR" --endpoint "$NODE_URI" \
     run remotely bootstrap1 bootstrap2 bootstrap3 bootstrap4 bootstrap5 \
     --liquidity-baking-toggle-vote pass --without-dal

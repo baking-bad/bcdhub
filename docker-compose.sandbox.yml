@@ -80,14 +80,10 @@ services:
   node:
     restart: always
     container_name: sandbox
-    # plain `octez-node --sandbox`: https://github.com/baking-bad/sandboxed-node
     image: bakingbad/sandboxed-node:${OCTEZ_VERSION:-v26.0}
-    # appended to the image's `octez-node run ...` entrypoint
     command:
-      # the indexer reads the whole chain history (default is rolling)
       - --history-mode=archive
       - --rpc-addr=0.0.0.0:20000
-      # the GUI calls the node RPC from the browser
       - --cors-origin=*
       - --cors-header=Content-Type
     ports:
@@ -95,7 +91,6 @@ services:
     volumes:
       - node:/tezos/sandbox
     healthcheck:
-      # block 1 exists once the baker has activated the protocol
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:20000/chains/main/blocks/1/header"]
       interval: 2s
       timeout: 2s
@@ -107,7 +102,6 @@ services:
 
   baker:
     restart: always
-    # same Octez version as the node: client, bakers and protocol parameters
     image: tezos/tezos:octez-${OCTEZ_VERSION:-v26.0}
     entrypoint: ["/bin/sh", "/scripts/baker.sh"]
     environment:
