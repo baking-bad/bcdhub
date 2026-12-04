@@ -26,7 +26,7 @@ make sandbox-down
 make sandbox-clear
 ```
 
-To use custom node URL just change `SANDBOX_NODE_URI` in the docker-compose.sandbox.yml to the appropriate one, and set `SANDBOX_PUBLIC_NODE_URI` (used by the GUI in the browser, default `http://localhost:20000`) for the `api` service.
+To use custom node URL just change `SANDBOX_NODE_URI` in the docker-compose.sandbox.yml to the appropriate one, and set `SANDBOX_PUBLIC_NODE_URI` (the node URL the GUI uses from the browser, default `http://localhost:20000`) in your shell or `.env` before starting the compose.
 
 ## Read more
 

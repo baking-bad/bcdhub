@@ -28,6 +28,7 @@ services:
       - POSTGRES_USER=root
       - POSTGRES_PASSWORD=root
       - SANDBOX_NODE_URI=http://sandbox:20000
+      - SANDBOX_PUBLIC_NODE_URI=${SANDBOX_PUBLIC_NODE_URI:-http://localhost:20000}
       - SANDBOX_IPFS_GATEWAY=https://cloudflare-ipfs.com
     depends_on:
       db:
