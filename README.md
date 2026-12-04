@@ -36,7 +36,18 @@ docker compose -p bcdbox down
 docker compose -p bcdbox down -v
 ```
 
-From a clone of this repository the same is available as `make sandbox-pull`, `make sandbox`, `make sandbox-down` and `make sandbox-clear`.
+#### From a clone of this repository
+
+```bash
+git checkout master && git pull
+make sandbox-pull
+make sandbox
+```
+Same URLs as above. Stop with `make sandbox-down`, stop and wipe the chain and the database with `make sandbox-clear`.
+
+* The make targets call the standalone `docker-compose` binary (shipped with Docker Desktop). If you only have the `docker compose` plugin, use the `docker compose -p bcdbox ...` commands from the previous section with `-f docker-compose.sandbox.yml` added.
+* On Windows run `make` from Git Bash or WSL, not from PowerShell or cmd.
+* If you started the TezBox sandbox before [#1128](https://github.com/baking-bad/bcdhub/pull/1128), run `make sandbox-clear` once after `git pull`: the node volumes changed.
 
 To use a custom node, change `SANDBOX_NODE_URI` of the `api` and `indexer` services in the compose file, and set `SANDBOX_PUBLIC_NODE_URI` (the node URL the GUI uses from the browser, default `http://localhost:20000`) in your shell or `.env` before starting the compose.
 
