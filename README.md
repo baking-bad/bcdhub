@@ -10,13 +10,13 @@ Backend for the [Better Call Dev](https://better-call.dev) contract explorer & d
 
 ### Sandbox
 
-A local Tezos chain ([TezBox](https://github.com/tez-capital/tezbox), Ushuaia protocol, a block every 4 seconds) with the BCD indexer, API and GUI on top. Requires Docker with Compose v2 (`docker compose`).
+A local Tezos chain (Octez v26 [sandboxed node](https://github.com/baking-bad/sandboxed-node) and baker, protocol Ushuaia `PtUSHuai`, a block every 4 seconds) with the BCD indexer, API and GUI on top. Requires Docker with Compose v2 (`docker compose`).
 
-Download the compose file and the node config it mounts into an empty directory:
+Download the compose file and the baker script it mounts into an empty directory:
 ```bash
 mkdir bcdbox && cd bcdbox
 curl -fsSL -o docker-compose.yml https://raw.githubusercontent.com/baking-bad/bcdhub/master/docker-compose.sandbox.yml
-curl -fsSL --create-dirs -o build/sandbox/tezbox-node.hjson https://raw.githubusercontent.com/baking-bad/bcdhub/master/build/sandbox/tezbox-node.hjson
+curl -fsSL --create-dirs -o build/sandbox/baker.sh https://raw.githubusercontent.com/baking-bad/bcdhub/master/build/sandbox/baker.sh
 ```
 
 Pull the images and start the sandbox (`TAG` selects the BCD images, `master` is the latest build):
@@ -47,7 +47,7 @@ Same URLs as above. Stop with `make sandbox-down`, stop and wipe the chain and t
 
 * The make targets call the standalone `docker-compose` binary (shipped with Docker Desktop). If you only have the `docker compose` plugin, use the `docker compose -p bcdbox ...` commands from the previous section with `-f docker-compose.sandbox.yml` added.
 * On Windows run `make` from Git Bash or WSL, not from PowerShell or cmd.
-* If you started the TezBox sandbox before [#1128](https://github.com/baking-bad/bcdhub/pull/1128), run `make sandbox-clear` once after `git pull`: the node volumes changed.
+* If you ran the sandbox before it moved to Octez v26, run `make sandbox-clear` once after `git pull`: the old chain can't be reused.
 
 To use a custom node, change `SANDBOX_NODE_URI` of the `api` and `indexer` services in the compose file, and set `SANDBOX_PUBLIC_NODE_URI` (the node URL the GUI uses from the browser, default `http://localhost:20000`) in your shell or `.env` before starting the compose.
 
