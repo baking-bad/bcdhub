@@ -85,7 +85,11 @@ services:
     ports:
       - 127.0.0.1:20000:20000
     volumes:
-      - node:/tezbox/context/data
+      # TezBox generates its context (chain data, protocol files) and services
+      # on the first start only and skips that once initialized, so both must
+      # survive a container recreate
+      - node:/tezbox/context
+      - node-services:/ascend/services
       - ./build/sandbox/tezbox-node.hjson:/tezbox/configuration/services/node.hjson:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:20000/chains/main/blocks/1/header"]
@@ -114,6 +118,7 @@ volumes:
   db:
     driver: local
   node:
+  node-services:
 
 networks:
   internal-network:
