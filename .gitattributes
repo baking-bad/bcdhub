@@ -1,0 +1,2 @@
+# mounted into Linux containers: must keep LF on Windows checkouts too
+*.sh text eol=lf
