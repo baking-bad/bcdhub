@@ -1,6 +1,8 @@
 package ast
 
 import (
+	"bytes"
+	stdJSON "encoding/json"
 	"fmt"
 	"strings"
 
@@ -214,10 +216,16 @@ func (d *Default) EnrichBigMap(bmd []*types.BigMapDiff) error {
 // ToParameters -
 func (d *Default) ToParameters() ([]byte, error) {
 	switch d.ValueKind {
-	case valueKindString:
-		return []byte(fmt.Sprintf(`{"string":"%s"}`, d.Value)), nil
-	case valueKindBytes:
-		return []byte(fmt.Sprintf(`{"bytes":"%s"}`, d.Value)), nil
+	case valueKindString, valueKindBytes:
+		value, ok := d.Value.(string)
+		if !ok {
+			return nil, errors.Wrapf(consts.ErrValidation, "expected string value for %s: got %T", d.GetName(), d.Value)
+		}
+		field := "string"
+		if d.ValueKind == valueKindBytes {
+			field = "bytes"
+		}
+		return literalToParameters(field, value)
 	case valueKindInt:
 		i, ok := d.Value.(*types.BigInt)
 		if !ok {
@@ -230,6 +238,25 @@ func (d *Default) ToParameters() ([]byte, error) {
 		return []byte(fmt.Sprintf(`{"int":%s}`, value)), nil
 	}
 	return nil, errors.Wrapf(consts.ErrValidation, "missing value for parameter %s", d.GetName())
+}
+
+// literalToParameters builds a Micheline literal {"<field>":"<value>"} with
+// the value JSON-escaped. HTML characters are kept as is, so strings without
+// characters JSON must escape are encoded byte for byte as before.
+func literalToParameters(field, value string) ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteString(`{"`)
+	buf.WriteString(field)
+	buf.WriteString(`":`)
+	enc := stdJSON.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(value); err != nil {
+		return nil, err
+	}
+	// Encode appends a newline after the value
+	buf.Truncate(buf.Len() - 1)
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
 }
 
 // Docs -

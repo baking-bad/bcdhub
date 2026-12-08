@@ -7,6 +7,7 @@ import (
 
 	"github.com/baking-bad/bcdhub/internal/bcd/base"
 	"github.com/baking-bad/bcdhub/internal/bcd/consts"
+	"github.com/pkg/errors"
 )
 
 // SaplingState -
@@ -57,8 +58,25 @@ func (ss *SaplingState) ParseType(node *base.Node, id *int) error {
 		return err
 	}
 
-	ss.MemoSize = node.Args[0].IntValue.Int64()
+	memoSize, err := parseMemoSize(node)
+	if err != nil {
+		return err
+	}
+	ss.MemoSize = memoSize
 	return nil
+}
+
+// parseMemoSize reads the memo_size argument of sapling_state and
+// sapling_transaction types: it must be an int literal.
+func parseMemoSize(node *base.Node) (int64, error) {
+	arg := node.Args[0]
+	if arg == nil || arg.IntValue == nil || arg.IntValue.Int == nil {
+		return 0, errors.Wrapf(consts.ErrInvalidType, "%s: memo_size must be an int", node.Prim)
+	}
+	if !arg.IntValue.IsInt64() {
+		return 0, errors.Wrapf(consts.ErrInvalidType, "%s: memo_size is out of range", node.Prim)
+	}
+	return arg.IntValue.Int64(), nil
 }
 
 // ParseValue -

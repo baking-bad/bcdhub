@@ -57,7 +57,11 @@ func (st *SaplingTransaction) ParseType(node *base.Node, id *int) error {
 	}
 
 	st.Data = NewBytes(st.Depth)
-	st.MemoSize = node.Args[0].IntValue.Int64()
+	memoSize, err := parseMemoSize(node)
+	if err != nil {
+		return err
+	}
+	st.MemoSize = memoSize
 
 	return nil
 }

@@ -77,6 +77,9 @@ func (u UntypedAST) ToTypedAST() (*TypedAst, error) {
 	ast := NewTypedAST()
 	id := 0
 	for i := range u {
+		if u[i] == nil {
+			return ast, errors.Wrap(consts.ErrInvalidType, "null type node")
+		}
 		if u[i].Prim == consts.PrimArray {
 			for j := range u[i].Args {
 				node, err := typeNode(u[i].Args[j], 0, &id)

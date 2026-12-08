@@ -50,7 +50,7 @@ func (c *Constant) ParseType(node *base.Node, id *int) error {
 		return nil
 	}
 
-	if node.Args[0].StringValue == nil {
+	if node.Args[0] == nil || node.Args[0].StringValue == nil {
 		return nil
 	}
 
