@@ -3,6 +3,8 @@ package handlers
 import (
 	"context"
 	stdJSON "encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
@@ -50,14 +52,24 @@ func buildStorageDataFromForkRequest(c context.Context, ctxs config.Contexts, re
 			return nil, err
 		}
 	}
+	invalidScript := func(err error) error {
+		if req.Script == "" {
+			return err
+		}
+		return fmt.Errorf("%w: invalid script: %w", consts.ErrValidation, err)
+	}
+
 	script, err := ast.NewScript(scriptData)
 	if err != nil {
-		return nil, err
+		return nil, invalidScript(err)
 	}
 
 	storageType, err := script.StorageType()
 	if err != nil {
-		return nil, err
+		return nil, invalidScript(err)
+	}
+	if len(storageType.Nodes) == 0 {
+		return nil, invalidScript(errors.New("storage type is absent"))
 	}
 
 	if storageType.Nodes[0].IsPrim(consts.PAIR) {
