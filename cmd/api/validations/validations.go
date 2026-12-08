@@ -58,7 +58,11 @@ func Register(v *validator.Validate, cfg config.APIConfig) error {
 		return err
 	}
 
-	if err := v.RegisterValidation("global_constant", constantAddressValidator()); err != nil {
+	if err := v.RegisterValidation("global_constant", exprHashValidator()); err != nil {
+		return err
+	}
+
+	if err := v.RegisterValidation("keyhash", exprHashValidator()); err != nil {
 		return err
 	}
 
@@ -201,13 +205,19 @@ func greatThanInt64PtrValidator() validator.Func {
 	}
 }
 
-func constantAddressValidator() validator.Func {
+// exprHashValidator accepts a Michelson script expression hash (expr..., 54 chars, base58check).
+// Both global constant addresses and big map key hashes have this format.
+func exprHashValidator() validator.Func {
 	return func(fl validator.FieldLevel) bool {
-		address := fl.Field().String()
-		if !strings.HasPrefix(address, "expr") || len(address) != 54 {
-			return false
-		}
-		_, _, err := base58.CheckDecode(address)
-		return err == nil
+		return isExprHash(fl.Field().String())
 	}
+}
+
+// isExprHash reports whether s is a valid script expression hash.
+func isExprHash(s string) bool {
+	if !strings.HasPrefix(s, "expr") || len(s) != 54 {
+		return false
+	}
+	_, _, err := base58.CheckDecode(s)
+	return err == nil
 }
