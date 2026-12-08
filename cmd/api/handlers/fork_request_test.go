@@ -43,6 +43,7 @@ func TestForkContract_RequestWithoutScriptSourceIsBadRequest(t *testing.T) {
 		"network without address":        `{"network":"mainnet","storage":{}}`,
 		"address without network":        `{"address":"KT1BvVxWM6cjFuJNet4R9m64VDCN2iMvjuGE","storage":{}}`,
 		"script and address, no network": `{"script":"[]","address":"KT1BvVxWM6cjFuJNet4R9m64VDCN2iMvjuGE","storage":{}}`,
+		"implicit account address":       `{"address":"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx","network":"mainnet","storage":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			recorder := postForkBody(t, body)
@@ -62,6 +63,21 @@ func TestForkContract_ScriptWithoutAddressIsAccepted(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			recorder := postForkBody(t, body)
 			require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+		})
+	}
+}
+
+// A script the client sent that cannot be parsed, or has no storage section,
+// is a client error: a 400, not a 500 with a Sentry event or a panic.
+func TestForkContract_InvalidScriptIsBadRequest(t *testing.T) {
+	for name, script := range map[string]string{
+		"not json":           `"not json"`,
+		"unknown storage":    `"[{\"prim\":\"parameter\",\"args\":[{\"prim\":\"unit\"}]},{\"prim\":\"storage\",\"args\":[{\"prim\":\"foo\"}]},{\"prim\":\"code\",\"args\":[[{\"prim\":\"FAILWITH\"}]]}]"`,
+		"no storage section": `"[{\"prim\":\"parameter\",\"args\":[{\"prim\":\"unit\"}]},{\"prim\":\"code\",\"args\":[[{\"prim\":\"FAILWITH\"}]]}]"`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			recorder := postForkBody(t, `{"script":`+script+`,"storage":{}}`)
+			require.Equal(t, http.StatusBadRequest, recorder.Code, recorder.Body.String())
 		})
 	}
 }
