@@ -260,7 +260,7 @@ func GetBigMapByKeyHash() gin.HandlerFunc {
 // @Success 404 {object} Error
 // @Failure 400 {object} Error
 // @Failure 500 {object} Error
-// @Router /v1/bigmap/{network}/{ptr}/keys/{key_hash}/current [get]
+// @Router /v1/bigmap/{network}/{ptr}/keys/{key_hash}/state [get]
 func GetCurrentBigMapKeyHash() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.MustGet("context").(*config.Context)
