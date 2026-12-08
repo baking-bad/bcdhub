@@ -66,6 +66,10 @@ func Register(v *validator.Validate, cfg config.APIConfig) error {
 		return err
 	}
 
+	if err := v.RegisterValidation("protocol", protocolValidator()); err != nil {
+		return err
+	}
+
 	return nil
 }
 
@@ -78,6 +82,14 @@ func addressValidator() validator.Func {
 func smartRollupValidator() validator.Func {
 	return func(fl validator.FieldLevel) bool {
 		return bcd.IsBase58Check(fl.Field().String(), bcd.IsSmartRollupHash)
+	}
+}
+
+// protocolValidator accepts only protocol hashes known to bcd (see bcd.GetProtoSymLink).
+func protocolValidator() validator.Func {
+	return func(fl validator.FieldLevel) bool {
+		_, err := bcd.GetProtoSymLink(fl.Field().String())
+		return err == nil
 	}
 }
 

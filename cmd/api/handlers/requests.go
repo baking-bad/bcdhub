@@ -29,7 +29,7 @@ func (req getContractRequest) NetworkID() types.Network {
 
 type getContractCodeRequest struct {
 	getContractRequest
-	Protocol string `form:"protocol,omitempty"`
+	Protocol string `binding:"omitempty,protocol" form:"protocol,omitempty"`
 	Level    int64  `form:"level,omitempty"`
 }
 
