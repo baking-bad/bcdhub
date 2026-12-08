@@ -177,9 +177,12 @@ type entrypointSchemaRequest struct {
 }
 
 type forkRequest struct {
-	Address string `binding:"omitempty,address,required_with=Network" json:"address,omitempty"`
-	Network string `binding:"omitempty,network,required_with=Address" json:"network,omitempty"`
-	Script  string `binding:"omitempty"                               json:"script,omitempty"`
+	// A script, or an address with its network, is required. required_* rules
+	// go before omitempty: omitempty skips every rule after it when the field
+	// is empty. With a script, a network alone is ignored as before.
+	Address string `binding:"omitempty,contract"                      json:"address,omitempty"`
+	Network string `binding:"required_with=Address,omitempty,network" json:"network,omitempty"`
+	Script  string `binding:"required_without=Address"                json:"script,omitempty"`
 
 	Storage map[string]interface{} `binding:"required" json:"storage"`
 }

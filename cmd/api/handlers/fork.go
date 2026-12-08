@@ -52,28 +52,22 @@ func buildStorageDataFromForkRequest(c context.Context, ctxs config.Contexts, re
 			return nil, err
 		}
 	}
-	invalidScript := func(err error) error {
-		if req.Script == "" {
-			return err
-		}
-		return fmt.Errorf("%w: invalid script: %w", consts.ErrValidation, err)
-	}
 
 	script, err := ast.NewScript(scriptData)
 	if err != nil {
-		return nil, invalidScript(err)
+		return nil, scriptError(req, err)
 	}
 
 	storageType, err := script.StorageType()
 	if err != nil {
-		return nil, invalidScript(err)
+		return nil, scriptError(req, err)
 	}
 	switch len(storageType.Nodes) {
 	case 0:
-		return nil, invalidScript(errors.New("storage type is absent"))
+		return nil, scriptError(req, errors.New("script has no storage section"))
 	case 1:
 	default:
-		return nil, invalidScript(errors.New("storage must have exactly one type"))
+		return nil, scriptError(req, errors.New("storage must have exactly one type"))
 	}
 
 	if storageType.Nodes[0].IsPrim(consts.PAIR) {
@@ -94,6 +88,16 @@ func buildStorageDataFromForkRequest(c context.Context, ctxs config.Contexts, re
 		Script:  scriptData,
 		Storage: storage,
 	}, nil
+}
+
+// scriptError marks a parse failure of a script the client sent as a client
+// error (400). A script loaded by address comes from our database, so its
+// failure stays a server error.
+func scriptError(req forkRequest, err error) error {
+	if req.Script != "" {
+		return fmt.Errorf("%w: %w", consts.ErrValidation, err)
+	}
+	return err
 }
 
 // CodeFromMichelson -
