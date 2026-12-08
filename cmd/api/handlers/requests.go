@@ -69,7 +69,7 @@ func (req getBigMapRequest) NetworkID() types.Network {
 type getBigMapByKeyHashRequest struct {
 	Network string `binding:"required,network" uri:"network"`
 	Ptr     int64  `binding:"min=0"            uri:"ptr"`
-	KeyHash string `binding:"required"         uri:"key_hash"`
+	KeyHash string `binding:"required,keyhash" uri:"key_hash"`
 }
 
 // OauthRequest -
