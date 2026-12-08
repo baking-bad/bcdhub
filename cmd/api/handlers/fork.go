@@ -68,8 +68,12 @@ func buildStorageDataFromForkRequest(c context.Context, ctxs config.Contexts, re
 	if err != nil {
 		return nil, invalidScript(err)
 	}
-	if len(storageType.Nodes) == 0 {
+	switch len(storageType.Nodes) {
+	case 0:
 		return nil, invalidScript(errors.New("storage type is absent"))
+	case 1:
+	default:
+		return nil, invalidScript(errors.New("storage must have exactly one type"))
 	}
 
 	if storageType.Nodes[0].IsPrim(consts.PAIR) {
