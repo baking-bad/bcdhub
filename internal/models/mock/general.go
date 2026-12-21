@@ -24,6 +24,7 @@ import (
 	smartrollup "github.com/baking-bad/bcdhub/internal/models/smart_rollup"
 	stats "github.com/baking-bad/bcdhub/internal/models/stats"
 	ticket "github.com/baking-bad/bcdhub/internal/models/ticket"
+	types "github.com/baking-bad/bcdhub/internal/models/types"
 	gomock "go.uber.org/mock/gomock"
 )
 
@@ -1321,6 +1322,44 @@ func (c *MockTransactionToJakartaCall) Do(f func(context.Context) error) *MockTr
 
 // DoAndReturn rewrite *gomock.Call.DoAndReturn
 func (c *MockTransactionToJakartaCall) DoAndReturn(f func(context.Context) error) *MockTransactionToJakartaCall {
+	c.Call = c.Call.DoAndReturn(f)
+	return c
+}
+
+// UpdateContractScript mocks base method.
+func (m *MockTransaction) UpdateContractScript(ctx context.Context, contractID int64, symLink string, scriptID int64, tags types.Tags) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "UpdateContractScript", ctx, contractID, symLink, scriptID, tags)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// UpdateContractScript indicates an expected call of UpdateContractScript.
+func (mr *MockTransactionMockRecorder) UpdateContractScript(ctx, contractID, symLink, scriptID, tags any) *MockTransactionUpdateContractScriptCall {
+	mr.mock.ctrl.T.Helper()
+	call := mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateContractScript", reflect.TypeOf((*MockTransaction)(nil).UpdateContractScript), ctx, contractID, symLink, scriptID, tags)
+	return &MockTransactionUpdateContractScriptCall{Call: call}
+}
+
+// MockTransactionUpdateContractScriptCall wrap *gomock.Call
+type MockTransactionUpdateContractScriptCall struct {
+	*gomock.Call
+}
+
+// Return rewrite *gomock.Call.Return
+func (c *MockTransactionUpdateContractScriptCall) Return(arg0 error) *MockTransactionUpdateContractScriptCall {
+	c.Call = c.Call.Return(arg0)
+	return c
+}
+
+// Do rewrite *gomock.Call.Do
+func (c *MockTransactionUpdateContractScriptCall) Do(f func(context.Context, int64, string, int64, types.Tags) error) *MockTransactionUpdateContractScriptCall {
+	c.Call = c.Call.Do(f)
+	return c
+}
+
+// DoAndReturn rewrite *gomock.Call.DoAndReturn
+func (c *MockTransactionUpdateContractScriptCall) DoAndReturn(f func(context.Context, int64, string, int64, types.Tags) error) *MockTransactionUpdateContractScriptCall {
 	c.Call = c.Call.DoAndReturn(f)
 	return c
 }

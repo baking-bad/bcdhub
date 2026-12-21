@@ -14,6 +14,7 @@ import (
 	"github.com/baking-bad/bcdhub/internal/noderpc"
 	"github.com/baking-bad/bcdhub/internal/parsers"
 	"github.com/pkg/errors"
+	"github.com/rs/zerolog/log"
 
 	jsoniter "github.com/json-iterator/go"
 )
@@ -171,7 +172,11 @@ func (p Transaction) parseContractParams(ctx context.Context, data noderpc.Opera
 		return err
 	}
 
-	if err := setTags(ctx, p.ctx, nil, tx); err != nil {
+	if err := p.refreshScript(ctx, tx, store); err != nil {
+		return err
+	}
+
+	if err := setTags(ctx, p.ctx, scriptUpdateTags(store, tx.Destination.Address), tx); err != nil {
 		return err
 	}
 
@@ -246,6 +251,18 @@ func (p Transaction) getEntrypoint(tx *operation.Operation) error {
 	param, err := tx.AST.ParameterType()
 	if err != nil {
 		return err
+	}
+
+	// the indexed script may be outdated (see refreshScript): parsing the value of an unknown entrypoint
+	// against the whole parameter type fails, and that would stop the indexer on the block for good
+	if params.Entrypoint != "" && params.Entrypoint != consts.DefaultEntrypoint && param.FindByName(params.Entrypoint, true) == nil {
+		log.Warn().
+			Str("network", p.ctx.Network.String()).
+			Str("contract", tx.Destination.Address).
+			Str("entrypoint", params.Entrypoint).
+			Int64("level", tx.Level).
+			Msg("entrypoint is absent in the indexed script")
+		return nil
 	}
 
 	subTree, err := param.FromParameters(params)

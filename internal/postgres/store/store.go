@@ -22,6 +22,7 @@ type Store struct {
 	BigMapState     map[string]*bigmapdiff.BigMapState
 	Contracts       []*contract.Contract
 	Migrations      []*migration.Migration
+	ScriptUpdates   []*migration.ScriptUpdate
 	Operations      []*operation.Operation
 	GlobalConstants []*contract.GlobalConstant
 	SmartRollups    []*smartrollup.SmartRollup
@@ -106,6 +107,22 @@ func (store *Store) AddMigrations(migrations ...*migration.Migration) {
 			account.MigrationsCount += 1
 		}
 	}
+}
+
+// AddScriptUpdate -
+func (store *Store) AddScriptUpdate(update *migration.ScriptUpdate) {
+	store.ScriptUpdates = append(store.ScriptUpdates, update)
+	store.AddMigrations(update.Migration)
+}
+
+// GetScriptUpdate -
+func (store *Store) GetScriptUpdate(address string) *migration.ScriptUpdate {
+	for i := len(store.ScriptUpdates) - 1; i >= 0; i-- {
+		if store.ScriptUpdates[i].Migration.Contract.Account.Address == address {
+			return store.ScriptUpdates[i]
+		}
+	}
+	return nil
 }
 
 // AddGlobalConstants -

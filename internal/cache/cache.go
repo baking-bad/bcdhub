@@ -166,3 +166,26 @@ func (cache *Cache) ScriptBytes(ctx context.Context, address, symLink string) ([
 	}
 	return item.Value(), nil
 }
+
+// InvalidateContract - drops cached script data and tags of the contract, e.g. after its script was updated in place
+func (cache *Cache) InvalidateContract(address, symLink string) {
+	if cache == nil {
+		return
+	}
+	key := fmt.Sprintf("%s:%s", address, symLink)
+	cache.scriptBytes.Delete(key)
+	cache.scripts.Delete(key)
+	cache.storageType.Delete(key)
+	cache.contractTags.Delete(address)
+}
+
+// InvalidateContracts - drops cached script data and tags of all contracts, e.g. after a rollback
+func (cache *Cache) InvalidateContracts() {
+	if cache == nil {
+		return
+	}
+	cache.scriptBytes.Clear()
+	cache.scripts.Clear()
+	cache.storageType.Clear()
+	cache.contractTags.Clear()
+}

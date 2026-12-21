@@ -4,10 +4,12 @@ import (
 	"context"
 	"time"
 
+	"github.com/baking-bad/bcdhub/internal/bcd"
 	"github.com/baking-bad/bcdhub/internal/config"
 	"github.com/baking-bad/bcdhub/internal/models/account"
 	"github.com/baking-bad/bcdhub/internal/models/bigmapdiff"
 	"github.com/baking-bad/bcdhub/internal/models/block"
+	"github.com/baking-bad/bcdhub/internal/models/contract"
 	"github.com/baking-bad/bcdhub/internal/models/protocol"
 	"github.com/baking-bad/bcdhub/internal/models/stats"
 	"github.com/baking-bad/bcdhub/internal/models/ticket"
@@ -487,4 +489,46 @@ func (s *StorageTestSuite) TestDeleteTicketBalances() {
 	err = s.storage.DB.NewSelect().Model(&balances).Where("ticket_id = 1").Scan(ctx)
 	s.Require().NoError(err)
 	s.Require().Len(balances, 0)
+}
+
+func (s *StorageTestSuite) TestRestoreContractScript() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	tx, err := core.NewTransaction(ctx, s.storage.DB)
+	s.Require().NoError(err)
+	s.Require().NoError(tx.UpdateContractScript(ctx, 2, bcd.SymLinkBabylon, 14, types.Tags(4)))
+	// the script of another era refers to the same script: it must stay as is
+	s.Require().NoError(tx.UpdateContractScript(ctx, 2, bcd.SymLinkAlpha, 14, types.Tags(4)))
+	s.Require().NoError(tx.Commit())
+
+	rb, err := postgres.NewRollback(s.storage.DB)
+	s.Require().NoError(err)
+	// protocol 3 is babylon
+	s.Require().NoError(rb.RestoreContractScript(ctx, 2, 3, 14, 5))
+	s.Require().NoError(rb.Commit())
+
+	var restored contract.Contract
+	err = s.storage.DB.NewSelect().Model(&restored).Where("id = 2").Scan(ctx)
+	s.Require().NoError(err)
+	s.Require().EqualValues(14, restored.AlphaID)
+	s.Require().EqualValues(5, restored.BabylonID)
+	s.Require().EqualValues(0, restored.JakartaID)
+	s.Require().EqualValues(0, restored.Tags, "tags of the previous script")
+}
+
+func (s *StorageTestSuite) TestRestoreContractScriptSwitchedAgain() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	// the contract does not refer to the updated script any more: nothing to restore
+	rb, err := postgres.NewRollback(s.storage.DB)
+	s.Require().NoError(err)
+	s.Require().NoError(rb.RestoreContractScript(ctx, 2, 3, 14, 7))
+	s.Require().NoError(rb.Commit())
+
+	var c contract.Contract
+	err = s.storage.DB.NewSelect().Model(&c).Where("id = 2").Scan(ctx)
+	s.Require().NoError(err)
+	s.Require().EqualValues(5, c.BabylonID)
 }

@@ -93,3 +93,75 @@ func TestStore_saveMigrations(t *testing.T) {
 		})
 	}
 }
+
+func TestStore_saveScriptUpdates(t *testing.T) {
+	const address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw"
+
+	newUpdate := func(contractID, scriptID int64, constants ...contract.GlobalConstant) *migration.ScriptUpdate {
+		return &migration.ScriptUpdate{
+			SymLink: "jakarta",
+			Script:  contract.Script{ID: scriptID, Hash: "new", Tags: types.Tags(4), Code: []byte(`[]`), Constants: constants},
+			Migration: &migration.Migration{
+				Kind:         types.MigrationKindUpdate,
+				ContractID:   contractID,
+				Contract:     contract.Contract{ID: contractID, Account: account.Account{Address: address}},
+				PrevScriptID: 5,
+			},
+		}
+	}
+	savedAs := func(id int64) func(context.Context, ...*contract.Script) error {
+		return func(_ context.Context, scripts ...*contract.Script) error {
+			scripts[0].ID = id
+			return nil
+		}
+	}
+
+	t.Run("new script with global constants", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		tx := mock.NewMockTransaction(ctrl)
+
+		update := newUpdate(7, 0, contract.GlobalConstant{ID: 3}, contract.GlobalConstant{ID: 4})
+		gomock.InOrder(
+			tx.EXPECT().Scripts(gomock.Any(), &update.Script).DoAndReturn(savedAs(42)).Times(1),
+			tx.EXPECT().UpdateContractScript(gomock.Any(), int64(7), "jakarta", int64(42), types.Tags(4)).Return(nil).Times(1),
+			tx.EXPECT().ScriptConstant(gomock.Any(),
+				&contract.ScriptConstants{ScriptId: 42, GlobalConstantId: 3},
+				&contract.ScriptConstants{ScriptId: 42, GlobalConstantId: 4},
+			).Return(nil).Times(1),
+		)
+
+		store := &Store{ScriptUpdates: []*migration.ScriptUpdate{update}}
+		require.NoError(t, store.saveScriptUpdates(context.Background(), tx))
+		require.EqualValues(t, 42, update.Migration.ScriptID)
+		require.EqualValues(t, 5, update.Migration.PrevScriptID)
+	})
+
+	t.Run("same new script of two contracts is linked to constants once", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		tx := mock.NewMockTransaction(ctrl)
+
+		first := newUpdate(7, 0, contract.GlobalConstant{ID: 3})
+		second := newUpdate(8, 0, contract.GlobalConstant{ID: 3})
+		tx.EXPECT().Scripts(gomock.Any(), gomock.Any()).DoAndReturn(savedAs(42)).Times(2)
+		tx.EXPECT().UpdateContractScript(gomock.Any(), int64(7), "jakarta", int64(42), types.Tags(4)).Return(nil).Times(1)
+		tx.EXPECT().UpdateContractScript(gomock.Any(), int64(8), "jakarta", int64(42), types.Tags(4)).Return(nil).Times(1)
+		tx.EXPECT().ScriptConstant(gomock.Any(), &contract.ScriptConstants{ScriptId: 42, GlobalConstantId: 3}).Return(nil).Times(1)
+
+		store := &Store{ScriptUpdates: []*migration.ScriptUpdate{first, second}}
+		require.NoError(t, store.saveScriptUpdates(context.Background(), tx))
+	})
+
+	t.Run("already stored script", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		tx := mock.NewMockTransaction(ctrl)
+
+		update := newUpdate(7, 42, contract.GlobalConstant{ID: 3})
+		tx.EXPECT().UpdateContractScript(gomock.Any(), int64(7), "jakarta", int64(42), types.Tags(4)).Return(nil).Times(1)
+		// its relations are already stored
+		tx.EXPECT().ScriptConstant(gomock.Any()).Return(nil).Times(1)
+
+		store := &Store{ScriptUpdates: []*migration.ScriptUpdate{update}}
+		require.NoError(t, store.saveScriptUpdates(context.Background(), tx))
+		require.EqualValues(t, 42, update.Migration.ScriptID)
+	})
+}

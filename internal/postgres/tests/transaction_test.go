@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/baking-bad/bcdhub/internal/bcd"
+
 	"github.com/baking-bad/bcdhub/internal/models/account"
 	"github.com/baking-bad/bcdhub/internal/models/bigmapdiff"
 	"github.com/baking-bad/bcdhub/internal/models/contract"
@@ -303,6 +305,40 @@ func (s *StorageTestSuite) TestJakartaUpdateNonDelegator() {
 	s.Require().EqualValues(100, newContract.JakartaID)
 }
 
+func (s *StorageTestSuite) TestUpdateContractScript() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	tx, err := core.NewTransaction(ctx, s.storage.DB)
+	s.Require().NoError(err)
+
+	err = tx.UpdateContractScript(ctx, 2, bcd.SymLinkBabylon, 14, types.Tags(4))
+	s.Require().NoError(err)
+
+	err = tx.Commit()
+	s.Require().NoError(err)
+
+	var newContract contract.Contract
+	err = s.storage.DB.NewSelect().Model(&newContract).Where("id = 2").Scan(ctx)
+	s.Require().NoError(err)
+	s.Require().EqualValues(2, newContract.AlphaID)
+	s.Require().EqualValues(14, newContract.BabylonID)
+	s.Require().EqualValues(0, newContract.JakartaID)
+	s.Require().EqualValues(4, newContract.Tags)
+}
+
+func (s *StorageTestSuite) TestUpdateContractScriptUnknownSymLink() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	tx, err := core.NewTransaction(ctx, s.storage.DB)
+	s.Require().NoError(err)
+	defer func() { _ = tx.Rollback() }()
+
+	err = tx.UpdateContractScript(ctx, 2, "unknown", 14, types.Tags(4))
+	s.Require().Error(err)
+}
+
 func (s *StorageTestSuite) TestToJakarta() {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -552,4 +588,62 @@ func (s *StorageTestSuite) TestInitDatabaseWidensTicketAmounts() {
 		s.Require().NoError(err)
 		s.Require().False(precision.Valid, table)
 	}
+}
+
+// Databases created before in-place script updates get the script columns of migrations
+// added by InitDatabase, and their existing migrations are read with zero script ids.
+func (s *StorageTestSuite) TestInitDatabaseAddsMigrationScriptColumns() {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	columns := []string{"script_id", "prev_script_id"}
+	// the schema is shared by the whole suite and SetupTest reloads only the
+	// fixtures: restore the columns even if this test fails before InitDatabase
+	s.T().Cleanup(func() {
+		for _, column := range columns {
+			_, err := s.storage.DB.NewRaw(`ALTER TABLE migrations ADD COLUMN IF NOT EXISTS ? bigint`, bun.Ident(column)).Exec(context.Background())
+			s.Require().NoError(err)
+		}
+	})
+	for _, column := range columns {
+		_, err := s.storage.DB.NewRaw(`ALTER TABLE migrations DROP COLUMN ?`, bun.Ident(column)).Exec(ctx)
+		s.Require().NoError(err)
+	}
+
+	s.Require().NoError(s.storage.InitDatabase(ctx))
+	// it is idempotent
+	s.Require().NoError(s.storage.InitDatabase(ctx))
+
+	for _, column := range columns {
+		var count int
+		err := s.storage.DB.NewRaw(
+			`SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'migrations' AND column_name = ?`,
+			column,
+		).Scan(ctx, &count)
+		s.Require().NoError(err)
+		s.Require().Equal(1, count, column)
+	}
+
+	var old migration.Migration
+	s.Require().NoError(s.storage.DB.NewSelect().Model(&old).Where("id = 1").Scan(ctx))
+	s.Require().Zero(old.ScriptID)
+	s.Require().Zero(old.PrevScriptID)
+
+	tx, err := core.NewTransaction(ctx, s.storage.DB)
+	s.Require().NoError(err)
+	m := migration.Migration{
+		ContractID:   2,
+		Level:        100,
+		Timestamp:    time.Now().UTC(),
+		Kind:         types.MigrationKindUpdate,
+		ScriptID:     14,
+		PrevScriptID: 5,
+	}
+	s.Require().NoError(tx.Migrations(ctx, &m))
+	s.Require().NoError(tx.Commit())
+
+	var saved migration.Migration
+	s.Require().NoError(s.storage.DB.NewSelect().Model(&saved).Where("id = ?", m.ID).Scan(ctx))
+	s.Require().EqualValues(14, saved.ScriptID)
+	s.Require().EqualValues(5, saved.PrevScriptID)
 }

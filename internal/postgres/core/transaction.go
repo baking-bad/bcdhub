@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/baking-bad/bcdhub/internal/bcd"
 	"github.com/baking-bad/bcdhub/internal/models/account"
 	"github.com/baking-bad/bcdhub/internal/models/bigmapaction"
 	"github.com/baking-bad/bcdhub/internal/models/bigmapdiff"
@@ -221,6 +222,34 @@ func (t Transaction) JakartaUpdateNonDelegator(ctx context.Context, contract *co
 		Model(contract).
 		Set("jakarta_id = ?jakarta_id").
 		Where("id = ?id").
+		Exec(ctx)
+	return err
+}
+
+// ScriptColumn - returns the column of contracts which refers to the script of the `symLink` protocol era
+func ScriptColumn(symLink string) (string, error) {
+	switch symLink {
+	case bcd.SymLinkAlpha:
+		return "alpha_id", nil
+	case bcd.SymLinkBabylon:
+		return "babylon_id", nil
+	case bcd.SymLinkJakarta:
+		return "jakarta_id", nil
+	default:
+		return "", errors.New("unknown protocol symbolic link: " + symLink)
+	}
+}
+
+func (t Transaction) UpdateContractScript(ctx context.Context, contractID int64, symLink string, scriptID int64, tags types.Tags) error {
+	column, err := ScriptColumn(symLink)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.NewUpdate().
+		Model((*contract.Contract)(nil)).
+		Set("? = ?", bun.Ident(column), scriptID).
+		Set("tags = ?", tags).
+		Where("id = ?", contractID).
 		Exec(ctx)
 	return err
 }

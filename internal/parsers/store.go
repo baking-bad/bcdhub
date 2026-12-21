@@ -20,6 +20,10 @@ type Store interface {
 	AddBigMapStates(states ...*bigmapdiff.BigMapState)
 	AddContracts(contracts ...*contract.Contract)
 	AddMigrations(migrations ...*migration.Migration)
+	// AddScriptUpdate - registers an in-place script update of an indexed contract together with its migration
+	AddScriptUpdate(update *migration.ScriptUpdate)
+	// GetScriptUpdate - returns the script update of the contract registered in this block or nil
+	GetScriptUpdate(address string) *migration.ScriptUpdate
 	AddOperations(operations ...*operation.Operation)
 	AddGlobalConstants(constants ...*contract.GlobalConstant)
 	AddSmartRollups(rollups ...*smartrollup.SmartRollup)
@@ -39,6 +43,7 @@ type TestStore struct {
 	BigMapState     []*bigmapdiff.BigMapState
 	Contracts       []*contract.Contract
 	Migrations      []*migration.Migration
+	ScriptUpdates   []*migration.ScriptUpdate
 	Operations      []*operation.Operation
 	GlobalConstants []*contract.GlobalConstant
 	SmartRollups    []*smartrollup.SmartRollup
@@ -75,6 +80,22 @@ func (store *TestStore) AddContracts(contracts ...*contract.Contract) {
 // AddMigrations -
 func (store *TestStore) AddMigrations(migrations ...*migration.Migration) {
 	store.Migrations = append(store.Migrations, migrations...)
+}
+
+// AddScriptUpdate -
+func (store *TestStore) AddScriptUpdate(update *migration.ScriptUpdate) {
+	store.ScriptUpdates = append(store.ScriptUpdates, update)
+	store.AddMigrations(update.Migration)
+}
+
+// GetScriptUpdate -
+func (store *TestStore) GetScriptUpdate(address string) *migration.ScriptUpdate {
+	for i := len(store.ScriptUpdates) - 1; i >= 0; i-- {
+		if store.ScriptUpdates[i].Migration.Contract.Account.Address == address {
+			return store.ScriptUpdates[i]
+		}
+	}
+	return nil
 }
 
 // AddOperations -

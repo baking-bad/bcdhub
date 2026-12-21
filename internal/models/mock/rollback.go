@@ -593,6 +593,44 @@ func (c *MockRollbackProtocolsCall) DoAndReturn(f func(context.Context, int64) e
 	return c
 }
 
+// RestoreContractScript mocks base method.
+func (m *MockRollback) RestoreContractScript(ctx context.Context, contractID, protocolID, scriptID, prevScriptID int64) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "RestoreContractScript", ctx, contractID, protocolID, scriptID, prevScriptID)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// RestoreContractScript indicates an expected call of RestoreContractScript.
+func (mr *MockRollbackMockRecorder) RestoreContractScript(ctx, contractID, protocolID, scriptID, prevScriptID any) *MockRollbackRestoreContractScriptCall {
+	mr.mock.ctrl.T.Helper()
+	call := mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "RestoreContractScript", reflect.TypeOf((*MockRollback)(nil).RestoreContractScript), ctx, contractID, protocolID, scriptID, prevScriptID)
+	return &MockRollbackRestoreContractScriptCall{Call: call}
+}
+
+// MockRollbackRestoreContractScriptCall wrap *gomock.Call
+type MockRollbackRestoreContractScriptCall struct {
+	*gomock.Call
+}
+
+// Return rewrite *gomock.Call.Return
+func (c *MockRollbackRestoreContractScriptCall) Return(arg0 error) *MockRollbackRestoreContractScriptCall {
+	c.Call = c.Call.Return(arg0)
+	return c
+}
+
+// Do rewrite *gomock.Call.Do
+func (c *MockRollbackRestoreContractScriptCall) Do(f func(context.Context, int64, int64, int64, int64) error) *MockRollbackRestoreContractScriptCall {
+	c.Call = c.Call.Do(f)
+	return c
+}
+
+// DoAndReturn rewrite *gomock.Call.DoAndReturn
+func (c *MockRollbackRestoreContractScriptCall) DoAndReturn(f func(context.Context, int64, int64, int64, int64) error) *MockRollbackRestoreContractScriptCall {
+	c.Call = c.Call.DoAndReturn(f)
+	return c
+}
+
 // Rollback mocks base method.
 func (m *MockRollback) Rollback() error {
 	m.ctrl.T.Helper()
