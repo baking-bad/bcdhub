@@ -498,18 +498,37 @@ func (s *StorageTestSuite) TestRestoreContractScript() {
 	tx, err := core.NewTransaction(ctx, s.storage.DB)
 	s.Require().NoError(err)
 	s.Require().NoError(tx.UpdateContractScript(ctx, 2, bcd.SymLinkBabylon, 14, types.Tags(4)))
+	// the script of another era refers to the same script: it must stay as is
+	s.Require().NoError(tx.UpdateContractScript(ctx, 2, bcd.SymLinkAlpha, 14, types.Tags(4)))
 	s.Require().NoError(tx.Commit())
 
 	rb, err := postgres.NewRollback(s.storage.DB)
 	s.Require().NoError(err)
-	s.Require().NoError(rb.RestoreContractScript(ctx, 2, 14, 5))
+	// protocol 3 is babylon
+	s.Require().NoError(rb.RestoreContractScript(ctx, 2, 3, 14, 5))
 	s.Require().NoError(rb.Commit())
 
 	var restored contract.Contract
 	err = s.storage.DB.NewSelect().Model(&restored).Where("id = 2").Scan(ctx)
 	s.Require().NoError(err)
-	s.Require().EqualValues(2, restored.AlphaID)
+	s.Require().EqualValues(14, restored.AlphaID)
 	s.Require().EqualValues(5, restored.BabylonID)
 	s.Require().EqualValues(0, restored.JakartaID)
 	s.Require().EqualValues(0, restored.Tags, "tags of the previous script")
+}
+
+func (s *StorageTestSuite) TestRestoreContractScriptSwitchedAgain() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	// the contract does not refer to the updated script any more: nothing to restore
+	rb, err := postgres.NewRollback(s.storage.DB)
+	s.Require().NoError(err)
+	s.Require().NoError(rb.RestoreContractScript(ctx, 2, 3, 14, 7))
+	s.Require().NoError(rb.Commit())
+
+	var c contract.Contract
+	err = s.storage.DB.NewSelect().Model(&c).Where("id = 2").Scan(ctx)
+	s.Require().NoError(err)
+	s.Require().EqualValues(5, c.BabylonID)
 }

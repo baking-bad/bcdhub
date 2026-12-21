@@ -3,6 +3,7 @@ package operations
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -148,6 +149,18 @@ func TestTransaction_refreshScript(t *testing.T) {
 		require.Equal(t, "materialize_alias", next.Entrypoint.Str)
 		require.Len(t, store.ScriptUpdates, 1)
 		require.Len(t, store.Migrations, 1)
+
+		// so do calls of known entrypoints and failed calls: their storage is parsed with the new script too
+		known := newTx(t)
+		known.Parameters = []byte(`{"entrypoint":"collect_result","value":{"bytes":"00"}}`)
+		failed := newTx(t)
+		failed.Status = modelsTypes.OperationStatusFailed
+		for _, later := range []*operation.Operation{known, failed} {
+			require.NoError(t, p.refreshScript(context.Background(), later, store))
+			require.True(t, hasEntrypoint(t, later.AST, "materialize_alias"))
+		}
+		require.NoError(t, p.getEntrypoint(known))
+		require.Equal(t, "collect_result", known.Entrypoint.Str)
 	})
 
 	t.Run("script already indexed under the new hash", func(t *testing.T) {
@@ -155,18 +168,7 @@ func TestTransaction_refreshScript(t *testing.T) {
 		s.contracts.EXPECT().Get(gomock.Any(), address).Return(indexed, nil).Times(1)
 		s.rpc.EXPECT().GetRawScript(gomock.Any(), address, level).Return(newRaw, nil).Times(1)
 
-		var stored struct {
-			bcd.RawScript
-		}
-		require.NoError(t, json.Unmarshal(newParser.CodeRaw, &stored.RawScript))
-		s.scripts.EXPECT().ByHash(gomock.Any(), newParser.Hash).Return(modelsContract.Script{
-			ID:        42,
-			Hash:      newParser.Hash,
-			Code:      stored.Code,
-			Parameter: stored.Parameter,
-			Storage:   stored.Storage,
-			Views:     stored.Views,
-		}, nil).Times(1)
+		s.scripts.EXPECT().ByHash(gomock.Any(), newParser.Hash).Return(storedScript(t, 42, newParser), nil).Times(1)
 
 		store := parsers.NewTestStore()
 		tx := newTx(t)
@@ -183,7 +185,7 @@ func TestTransaction_refreshScript(t *testing.T) {
 		params, s := newParams(t)
 		s.contracts.EXPECT().Get(gomock.Any(), address).Return(indexed, nil).Times(1)
 		s.rpc.EXPECT().GetRawScript(gomock.Any(), address, level).Return(oldRaw, nil).Times(1)
-		s.scripts.EXPECT().ByHash(gomock.Any(), oldParser.Hash).Return(indexed.Jakarta, nil).Times(1)
+		s.scripts.EXPECT().ByHash(gomock.Any(), oldParser.Hash).Return(storedScript(t, prevScriptID, oldParser), nil).Times(1)
 
 		store := parsers.NewTestStore()
 		tx := newTx(t)
@@ -197,19 +199,74 @@ func TestTransaction_refreshScript(t *testing.T) {
 		require.Equal(t, "materialize_alias", tx.Entrypoint.Str)
 	})
 
-	t.Run("node can not serve the script", func(t *testing.T) {
+	t.Run("cached script is older than the indexed one", func(t *testing.T) {
+		// the update is committed, but the transaction got the old script from the cache
+		updated := indexed
+		updated.JakartaID = 42
+		updated.Jakarta = modelsContract.Script{ID: 42, Hash: newParser.Hash}
+
 		params, s := newParams(t)
-		s.contracts.EXPECT().Get(gomock.Any(), address).Return(indexed, nil).Times(1)
-		s.rpc.EXPECT().GetRawScript(gomock.Any(), address, level).Return(nil, noderpc.NewNodeUnavailiableError("node", 502)).Times(1)
+		s.contracts.EXPECT().Get(gomock.Any(), address).Return(updated, nil).Times(1)
+		s.rpc.EXPECT().GetRawScript(gomock.Any(), address, level).Return(newRaw, nil).Times(1)
+		s.scripts.EXPECT().ByHash(gomock.Any(), newParser.Hash).Return(storedScript(t, 42, newParser), nil).Times(1)
 
 		store := parsers.NewTestStore()
 		tx := newTx(t)
 		p := NewTransaction(params)
 		require.NoError(t, p.refreshScript(context.Background(), tx, store))
-		require.Empty(t, store.ScriptUpdates)
-		require.NoError(t, p.getEntrypoint(tx))
-		require.Equal(t, "materialize_alias", tx.Entrypoint.Str)
+		require.Empty(t, store.ScriptUpdates, "the indexed script is already the new one")
+		require.True(t, hasEntrypoint(t, tx.AST, "materialize_alias"), "the transaction is parsed with the indexed script")
 	})
+
+	nodeErrors := []struct {
+		name    string
+		err     error
+		wantErr bool
+	}{
+		{
+			name:    "unavailable node fails the block",
+			err:     noderpc.NewNodeUnavailiableError("node", 502),
+			wantErr: true,
+		}, {
+			name:    "transport error fails the block",
+			err:     context.DeadlineExceeded,
+			wantErr: true,
+		}, {
+			name:    "temporary node error fails the block",
+			err:     fmt.Errorf("%w: %w", noderpc.ErrNodeRPCError, noderpc.InvalidNodeResponse{Errors: []noderpc.RunCodeError{{ID: "proto.timeout", Kind: "temporary"}}}),
+			wantErr: true,
+		}, {
+			name:    "error without a body fails the block",
+			err:     fmt.Errorf("%w: %w", noderpc.ErrNodeRPCError, noderpc.InvalidNodeResponse{Raw: []byte("<html>bad gateway</html>")}),
+			wantErr: true,
+		}, {
+			name: "not found keeps the indexed script",
+			err:  fmt.Errorf("%w: %w", noderpc.ErrNodeRPCError, fmt.Errorf("%w: uri", noderpc.ErrNotFound)),
+		}, {
+			name: "permanent node error keeps the indexed script",
+			err:  fmt.Errorf("%w: %w", noderpc.ErrNodeRPCError, noderpc.InvalidNodeResponse{Errors: []noderpc.RunCodeError{{ID: "evm_node.dev.tezosx.kernel_entrypoint_unavailable", Kind: "permanent"}}}),
+		},
+	}
+	for _, tt := range nodeErrors {
+		t.Run(tt.name, func(t *testing.T) {
+			params, s := newParams(t)
+			s.contracts.EXPECT().Get(gomock.Any(), address).Return(indexed, nil).Times(1)
+			s.rpc.EXPECT().GetRawScript(gomock.Any(), address, level).Return(nil, tt.err).Times(1)
+
+			store := parsers.NewTestStore()
+			tx := newTx(t)
+			p := NewTransaction(params)
+			err := p.refreshScript(context.Background(), tx, store)
+			require.Empty(t, store.ScriptUpdates)
+			if tt.wantErr {
+				require.ErrorIs(t, err, tt.err)
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, p.getEntrypoint(tx))
+			require.Equal(t, "materialize_alias", tx.Entrypoint.Str)
+		})
+	}
 
 	t.Run("known entrypoint does not touch the node", func(t *testing.T) {
 		params, _ := newParams(t)
@@ -232,6 +289,26 @@ func TestTransaction_refreshScript(t *testing.T) {
 		require.NoError(t, p.refreshScript(context.Background(), tx, store))
 		require.Empty(t, store.ScriptUpdates)
 	})
+}
+
+// storedScript - the script model as ByHash returns it
+func storedScript(t *testing.T, id int64, parser *astContract.Parser) modelsContract.Script {
+	var raw bcd.RawScript
+	require.NoError(t, json.Unmarshal(parser.CodeRaw, &raw))
+	return modelsContract.Script{
+		ID:        id,
+		Hash:      parser.Hash,
+		Code:      raw.Code,
+		Parameter: raw.Parameter,
+		Storage:   raw.Storage,
+		Views:     raw.Views,
+	}
+}
+
+func hasEntrypoint(t *testing.T, tree *ast.Script, name string) bool {
+	param, err := tree.ParameterType()
+	require.NoError(t, err)
+	return param.FindByName(name, true) != nil
 }
 
 func TestTransaction_getEntrypoint_unknownEntrypoint(t *testing.T) {

@@ -272,14 +272,26 @@ func (r Rollback) DeleteTicketBalances(ctx context.Context, ticketIds []int64) (
 	return
 }
 
-func (r Rollback) RestoreContractScript(ctx context.Context, contractID, scriptID, prevScriptID int64) error {
-	_, err := r.tx.NewUpdate().
+func (r Rollback) RestoreContractScript(ctx context.Context, contractID, protocolID, scriptID, prevScriptID int64) error {
+	var symLink string
+	if err := r.tx.NewSelect().
+		Model((*protocol.Protocol)(nil)).
+		Column("sym_link").
+		Where("id = ?", protocolID).
+		Scan(ctx, &symLink); err != nil {
+		return err
+	}
+	column, err := core.ScriptColumn(symLink)
+	if err != nil {
+		return err
+	}
+
+	_, err = r.tx.NewUpdate().
 		Model((*contract.Contract)(nil)).
-		Set("alpha_id = CASE WHEN alpha_id = ? THEN ? ELSE alpha_id END", scriptID, prevScriptID).
-		Set("babylon_id = CASE WHEN babylon_id = ? THEN ? ELSE babylon_id END", scriptID, prevScriptID).
-		Set("jakarta_id = CASE WHEN jakarta_id = ? THEN ? ELSE jakarta_id END", scriptID, prevScriptID).
+		Set("? = ?", bun.Ident(column), prevScriptID).
 		Set("tags = COALESCE((SELECT tags FROM scripts WHERE id = ?), tags)", prevScriptID).
 		Where("id = ?", contractID).
+		Where("? = ?", bun.Ident(column), scriptID).
 		Exec(ctx)
 	return err
 }

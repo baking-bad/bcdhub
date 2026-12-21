@@ -12,6 +12,7 @@ import (
 	"github.com/baking-bad/bcdhub/internal/models/migration"
 	"github.com/baking-bad/bcdhub/internal/models/operation"
 	modelsTypes "github.com/baking-bad/bcdhub/internal/models/types"
+	"github.com/baking-bad/bcdhub/internal/noderpc"
 	"github.com/baking-bad/bcdhub/internal/parsers"
 	"github.com/baking-bad/bcdhub/internal/parsers/contract"
 	"github.com/pkg/errors"
@@ -39,19 +40,24 @@ func hasUnknownEntrypoint(tree *ast.Script, parameters []byte) (bool, error) {
 // The applied transaction calling an unknown entrypoint is the sign of it. Then the script is received
 // from the node at the level of the transaction, and if it differs from the indexed one, the contract
 // is switched to it with an `update` migration.
-// The transaction keeps the indexed script if the node can not serve the script or it is the same.
+// Every later transaction to the contract in the block, whatever its entrypoint, uses the new script.
+// The migration level is the level of detection: the level of the upgrade itself is unknown.
+//
+// The transaction keeps the indexed script if the node answers that it can not serve the script.
+// A transport error or an unavailable node fails the block, so it is parsed again: otherwise
+// the operation would be saved without its parameters for good.
 func (p Transaction) refreshScript(ctx context.Context, tx *operation.Operation, store parsers.Store) error {
+	address := tx.Destination.Address
+	if update := store.GetScriptUpdate(address); update != nil {
+		return p.useScript(tx, update.Script)
+	}
+
 	if !tx.IsApplied() {
 		return nil
 	}
 	unknown, err := hasUnknownEntrypoint(tx.AST, tx.Parameters)
 	if err != nil || !unknown {
 		return err
-	}
-
-	address := tx.Destination.Address
-	if update := store.GetScriptUpdate(address); update != nil {
-		return p.useScript(tx, update.Script)
 	}
 
 	logger := log.With().
@@ -70,7 +76,10 @@ func (p Transaction) refreshScript(ctx context.Context, tx *operation.Operation,
 
 	raw, err := p.ctx.RPC.GetRawScript(ctx, address, tx.Level)
 	if err != nil {
-		logger.Warn().Err(err).Msg("can't receive script to check whether it was updated")
+		if !isNodeAnswer(err) {
+			return errors.Wrapf(err, "receiving script of %s to check whether it was updated", address)
+		}
+		logger.Warn().Err(err).Msg("node can't serve script to check whether it was updated")
 		return nil
 	}
 
@@ -89,16 +98,15 @@ func (p Transaction) refreshScript(ctx context.Context, tx *operation.Operation,
 		logger.Warn().Str("symlink", p.protocol.SymLink).Msg("indexed contract has no script of the protocol")
 		return nil
 	}
-	if prev.Hash == script.Hash {
-		// the indexed script is the same: the transaction calls an entrypoint absent in it
-		return nil
-	}
-
 	if err := p.useScript(tx, script); err != nil {
 		return err
 	}
-
+	// the cached script can be older than the indexed one: drop it in any case
 	p.ctx.Cache.InvalidateContract(address, p.protocol.SymLink)
+
+	if prev.Hash == script.Hash {
+		return nil
+	}
 
 	// the account is already in the store as the destination, the migration only increments its counter
 	indexed.Account = account.Account{
@@ -126,6 +134,25 @@ func (p Transaction) refreshScript(ctx context.Context, tx *operation.Operation,
 		Str("hash", script.Hash).
 		Msg("contract script was updated in place")
 	return nil
+}
+
+// isNodeAnswer - true if the node definitely answered that it does not serve the script: 404 or
+// errors none of which is temporary (e.g. a kernel without the entrypoint for old blocks).
+// Such an answer does not change on retry, unlike a transport error, an unavailable node or a temporary error.
+func isNodeAnswer(err error) bool {
+	if errors.Is(err, noderpc.ErrNotFound) {
+		return true
+	}
+	var invalid noderpc.InvalidNodeResponse
+	if !errors.As(err, &invalid) || len(invalid.Errors) == 0 {
+		return false
+	}
+	for i := range invalid.Errors {
+		if invalid.Errors[i].Kind == "temporary" {
+			return false
+		}
+	}
+	return true
 }
 
 // useScript - makes the transaction use `script`

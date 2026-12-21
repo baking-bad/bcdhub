@@ -440,6 +440,11 @@ func (bi *BlockchainIndexer) parseAndSaveBlock(ctx context.Context, block *Block
 		return err
 	}
 
+	// the parser dropped them before the commit, but the next operations of the block cached the old scripts again
+	for _, update := range store.ScriptUpdates {
+		bi.Cache.InvalidateContract(update.Migration.Contract.Account.Address, update.SymLink)
+	}
+
 	bi.state = *store.Block
 	return nil
 }
@@ -575,6 +580,8 @@ func (bi *BlockchainIndexer) rollback(ctx context.Context) error {
 	if err := manager.Rollback(ctx, bi.Network, bi.state, lastLevel); err != nil {
 		return err
 	}
+	// the rollback can switch contracts back to their previous scripts and remove contracts
+	bi.Cache.InvalidateContracts()
 
 	// the rollback is committed: retry the reloads, set the state only after the protocol
 	newState, err := bi.reloadState(ctx)

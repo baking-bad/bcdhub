@@ -24,6 +24,7 @@ func TestManager_rollbackMigrations_scriptUpdate(t *testing.T) {
 		Return([]migration.Migration{
 			{
 				Kind:         types.MigrationKindUpdate,
+				ProtocolID:   3,
 				ContractID:   7,
 				Contract:     contract.Contract{AccountID: 1},
 				ScriptID:     42,
@@ -42,7 +43,7 @@ func TestManager_rollbackMigrations_scriptUpdate(t *testing.T) {
 			},
 		}, nil).
 		Times(1)
-	rb.EXPECT().RestoreContractScript(gomock.Any(), int64(7), int64(42), int64(5)).Return(nil).Times(1)
+	rb.EXPECT().RestoreContractScript(gomock.Any(), int64(7), int64(3), int64(42), int64(5)).Return(nil).Times(1)
 	rb.EXPECT().DeleteAll(gomock.Any(), (*migration.Migration)(nil), level).Return(3, nil).Times(1)
 
 	rCtx := rollbackContext{accountStats: make(map[int64]*account.Account)}

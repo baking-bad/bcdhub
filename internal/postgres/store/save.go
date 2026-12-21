@@ -164,10 +164,22 @@ func (store *Store) saveTicketBalances(ctx context.Context, tx models.Transactio
 // saveScriptUpdates - saves new scripts of contracts updated in place and switches the contracts to them.
 // It must run before saveMigrations: it sets the script ids of the update migrations.
 func (store *Store) saveScriptUpdates(ctx context.Context, tx models.Transaction) error {
+	relations := make([]*contract.ScriptConstants, 0)
+	// several contracts can get the same new script in one block: its relations are saved once
+	linked := make(map[int64]struct{})
 	for _, update := range store.ScriptUpdates {
 		if update.Script.ID == 0 {
 			if err := tx.Scripts(ctx, &update.Script); err != nil {
 				return err
+			}
+			if _, ok := linked[update.Script.ID]; !ok {
+				linked[update.Script.ID] = struct{}{}
+				for i := range update.Script.Constants {
+					relations = append(relations, &contract.ScriptConstants{
+						ScriptId:         update.Script.ID,
+						GlobalConstantId: update.Script.Constants[i].ID,
+					})
+				}
 			}
 		}
 		update.Migration.ScriptID = update.Script.ID
@@ -176,7 +188,7 @@ func (store *Store) saveScriptUpdates(ctx context.Context, tx models.Transaction
 			return errors.Wrapf(err, "update script of %s", update.Migration.Contract.Account.Address)
 		}
 	}
-	return nil
+	return tx.ScriptConstant(ctx, relations...)
 }
 
 func (store *Store) saveMigrations(ctx context.Context, tx models.Transaction) error {

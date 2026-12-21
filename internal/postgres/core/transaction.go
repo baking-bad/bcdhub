@@ -226,19 +226,26 @@ func (t Transaction) JakartaUpdateNonDelegator(ctx context.Context, contract *co
 	return err
 }
 
-func (t Transaction) UpdateContractScript(ctx context.Context, contractID int64, symLink string, scriptID int64, tags types.Tags) error {
-	var column string
+// ScriptColumn - returns the column of contracts which refers to the script of the `symLink` protocol era
+func ScriptColumn(symLink string) (string, error) {
 	switch symLink {
 	case bcd.SymLinkAlpha:
-		column = "alpha_id"
+		return "alpha_id", nil
 	case bcd.SymLinkBabylon:
-		column = "babylon_id"
+		return "babylon_id", nil
 	case bcd.SymLinkJakarta:
-		column = "jakarta_id"
+		return "jakarta_id", nil
 	default:
-		return errors.New("unknown protocol symbolic link: " + symLink)
+		return "", errors.New("unknown protocol symbolic link: " + symLink)
 	}
-	_, err := t.tx.NewUpdate().
+}
+
+func (t Transaction) UpdateContractScript(ctx context.Context, contractID int64, symLink string, scriptID int64, tags types.Tags) error {
+	column, err := ScriptColumn(symLink)
+	if err != nil {
+		return err
+	}
+	_, err = t.tx.NewUpdate().
 		Model((*contract.Contract)(nil)).
 		Set("? = ?", bun.Ident(column), scriptID).
 		Set("tags = ?", tags).
