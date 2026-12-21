@@ -136,6 +136,16 @@ func (p Transaction) refreshScript(ctx context.Context, tx *operation.Operation,
 	return nil
 }
 
+// scriptUpdateTags - returns the contract with the tags of its script updated in this block or nil.
+// The update is not saved yet, so the cached and the indexed tags of the contract are the old ones.
+func scriptUpdateTags(store parsers.Store, address string) *modelsContract.Contract {
+	update := store.GetScriptUpdate(address)
+	if update == nil {
+		return nil
+	}
+	return &modelsContract.Contract{Tags: update.Script.Tags}
+}
+
 // isNodeAnswer - true if the node definitely answered that it does not serve the script: 404 or
 // errors none of which is temporary (e.g. a kernel without the entrypoint for old blocks).
 // Such an answer does not change on retry, unlike a transport error, an unavailable node or a temporary error.

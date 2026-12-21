@@ -176,7 +176,7 @@ func (p Transaction) parseContractParams(ctx context.Context, data noderpc.Opera
 		return err
 	}
 
-	if err := setTags(ctx, p.ctx, nil, tx); err != nil {
+	if err := setTags(ctx, p.ctx, scriptUpdateTags(store, tx.Destination.Address), tx); err != nil {
 		return err
 	}
 

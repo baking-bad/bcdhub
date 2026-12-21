@@ -15,6 +15,7 @@ import (
 	"github.com/baking-bad/bcdhub/internal/config"
 	"github.com/baking-bad/bcdhub/internal/models/account"
 	modelsContract "github.com/baking-bad/bcdhub/internal/models/contract"
+	"github.com/baking-bad/bcdhub/internal/models/migration"
 	"github.com/baking-bad/bcdhub/internal/models/mock"
 	mockContract "github.com/baking-bad/bcdhub/internal/models/mock/contract"
 	"github.com/baking-bad/bcdhub/internal/models/operation"
@@ -325,4 +326,26 @@ func TestTransaction_getEntrypoint_unknownEntrypoint(t *testing.T) {
 	p := Transaction{&ParseParams{ctx: &config.Context{Network: modelsTypes.Mainnet}}}
 	require.NoError(t, p.getEntrypoint(tx))
 	require.Equal(t, "c", tx.Entrypoint.Str)
+}
+
+func TestSetTags_scriptUpdate(t *testing.T) {
+	const address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw"
+
+	store := parsers.NewTestStore()
+	require.Nil(t, scriptUpdateTags(store, address))
+
+	store.AddScriptUpdate(&migration.ScriptUpdate{
+		SymLink: bcd.SymLinkJakarta,
+		Script:  modelsContract.Script{Tags: modelsTypes.NewTags([]string{modelsTypes.FA2StringTag})},
+		Migration: &migration.Migration{
+			Contract: modelsContract.Contract{Account: account.Account{Address: address}},
+		},
+	})
+
+	tx := &operation.Operation{
+		Destination: account.Account{Address: address, Type: modelsTypes.AccountTypeContract},
+	}
+	// the context has no cache: the tags of the update are used without reading the old ones
+	require.NoError(t, setTags(context.Background(), &config.Context{}, scriptUpdateTags(store, address), tx))
+	require.True(t, tx.Tags.Has(modelsTypes.FA2Tag))
 }
