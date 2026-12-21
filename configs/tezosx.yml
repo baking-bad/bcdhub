@@ -2,15 +2,15 @@ rpc:
   etherlink_mainnet:
     uri: ${MAINNET_RPC_URI:-https://michelson.etherlink.mainnet.octez.io}
     timeout: 20
-    requests_per_second: 10
+    requests_per_second: ${ETHERLINK_MAINNET_RPC_RPS:-10}
   etherlink_shadownet:
     uri: https://michelson.etherlink.shadownet.octez.io
     timeout: 20
-    requests_per_second: 20
+    requests_per_second: ${ETHERLINK_SHADOWNET_RPC_RPS:-20}
   tezosx_previewnet:
     uri: https://michelson.previewnet.tezosx.nomadic-labs.com
     timeout: 20
-    requests_per_second: 20
+    requests_per_second: ${TEZOSX_PREVIEWNET_RPC_RPS:-20}
 
 log_level: ${LOG_LEVEL:-info}
 

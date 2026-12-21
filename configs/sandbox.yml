@@ -2,10 +2,10 @@ rpc:
   sandboxnet:
     uri: ${SANDBOX_NODE_URI:-http://127.0.0.1:20000}
     timeout: 10
-    requests_per_second: 10
+    requests_per_second: ${SANDBOX_NODE_RPS:-20}
 
 storage:
-  pg: 
+  pg:
     host: ${DB_HOSTNAME:-db}
     port: 5432
     user: ${POSTGRES_USER}
