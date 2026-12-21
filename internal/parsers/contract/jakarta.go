@@ -51,59 +51,68 @@ func (p *Jakarta) Parse(ctx context.Context, operation *operation.Operation, sto
 }
 
 func (p *Jakarta) computeMetrics(ctx context.Context, operation *operation.Operation, c *contract.Contract) error {
-	constants, err := getGlobalConstants(ctx, p.ctx.GlobalConstants, operation)
+	contractScript, err := BuildScript(ctx, p.ctx, operation)
 	if err != nil {
-		return errors.Wrap(err, "getGlobalConstants")
+		return err
+	}
+
+	c.JakartaID = contractScript.ID
+	c.Jakarta = contractScript
+	c.Tags = contractScript.Tags
+	return nil
+}
+
+// BuildScript - returns the script model of `operation.Script` (code and storage of a contract):
+// the stored one if the script with the same hash is already indexed, otherwise a new one with zero ID.
+// It sets `operation.AST` and for a new script replaces `operation.Script` by its code.
+func BuildScript(ctx context.Context, cfg *config.Context, operation *operation.Operation) (contract.Script, error) {
+	constants, err := getGlobalConstants(ctx, cfg.GlobalConstants, operation)
+	if err != nil {
+		return contract.Script{}, errors.Wrap(err, "getGlobalConstants")
 	}
 
 	script, err := astContract.NewParser(operation.Script)
 	if err != nil {
-		return errors.Wrap(err, "astContract.NewParser")
+		return contract.Script{}, errors.Wrap(err, "astContract.NewParser")
 	}
 	operation.AST = script.Code
 
-	contractScript, err := p.ctx.Scripts.ByHash(ctx, script.Hash)
-	if err != nil {
-		if !p.ctx.Storage.IsRecordNotFound(err) {
-			return err
-		}
-		var s bcd.RawScript
-		if err := json.Unmarshal(script.CodeRaw, &s); err != nil {
-			return err
-		}
-
-		if err := script.Parse(); err != nil {
-			return err
-		}
-
-		params, err := script.Code.Parameter.ToTypedAST()
-		if err != nil {
-			return err
-		}
-
-		operation.Script = script.CodeRaw
-		contractScript.Hash = script.Hash
-		contractScript.Code = s.Code
-		contractScript.Parameter = s.Parameter
-		contractScript.Storage = s.Storage
-		contractScript.Views = s.Views
-		contractScript.FailStrings = script.FailStrings.Values()
-		contractScript.Annotations = script.Annotations.Values()
-		contractScript.Tags = types.NewTags(script.Tags.Values())
-		contractScript.Hardcoded = script.HardcodedAddresses.Values()
-		contractScript.Entrypoints = params.GetEntrypoints()
-		contractScript.Constants = constants
-		contractScript.Level = operation.Level
-
-		c.Jakarta = contractScript
-	} else {
-		c.JakartaID = contractScript.ID
-		c.Jakarta = contractScript
+	contractScript, err := cfg.Scripts.ByHash(ctx, script.Hash)
+	if err == nil {
+		return contractScript, nil
+	}
+	if !cfg.Storage.IsRecordNotFound(err) {
+		return contract.Script{}, err
 	}
 
-	c.Tags = contractScript.Tags
+	var s bcd.RawScript
+	if err := json.Unmarshal(script.CodeRaw, &s); err != nil {
+		return contract.Script{}, err
+	}
 
-	return nil
+	if err := script.Parse(); err != nil {
+		return contract.Script{}, err
+	}
+
+	params, err := script.Code.Parameter.ToTypedAST()
+	if err != nil {
+		return contract.Script{}, err
+	}
+
+	operation.Script = script.CodeRaw
+	contractScript.Hash = script.Hash
+	contractScript.Code = s.Code
+	contractScript.Parameter = s.Parameter
+	contractScript.Storage = s.Storage
+	contractScript.Views = s.Views
+	contractScript.FailStrings = script.FailStrings.Values()
+	contractScript.Annotations = script.Annotations.Values()
+	contractScript.Tags = types.NewTags(script.Tags.Values())
+	contractScript.Hardcoded = script.HardcodedAddresses.Values()
+	contractScript.Entrypoints = params.GetEntrypoints()
+	contractScript.Constants = constants
+	contractScript.Level = operation.Level
+	return contractScript, nil
 }
 
 func replaceConstants(constants []contract.GlobalConstant, operation *operation.Operation) {

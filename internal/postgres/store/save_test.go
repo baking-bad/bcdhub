@@ -93,3 +93,51 @@ func TestStore_saveMigrations(t *testing.T) {
 		})
 	}
 }
+
+func TestStore_saveScriptUpdates(t *testing.T) {
+	const address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw"
+
+	newUpdate := func(scriptID int64) *migration.ScriptUpdate {
+		return &migration.ScriptUpdate{
+			SymLink: "jakarta",
+			Script:  contract.Script{ID: scriptID, Hash: "new", Tags: types.Tags(4), Code: []byte(`[]`)},
+			Migration: &migration.Migration{
+				Kind:         types.MigrationKindUpdate,
+				ContractID:   7,
+				Contract:     contract.Contract{ID: 7, Account: account.Account{Address: address}},
+				PrevScriptID: 5,
+			},
+		}
+	}
+
+	t.Run("new script", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		tx := mock.NewMockTransaction(ctrl)
+
+		update := newUpdate(0)
+		gomock.InOrder(
+			tx.EXPECT().Scripts(gomock.Any(), &update.Script).DoAndReturn(func(_ context.Context, scripts ...*contract.Script) error {
+				scripts[0].ID = 42
+				return nil
+			}).Times(1),
+			tx.EXPECT().UpdateContractScript(gomock.Any(), int64(7), "jakarta", int64(42), types.Tags(4)).Return(nil).Times(1),
+		)
+
+		store := &Store{ScriptUpdates: []*migration.ScriptUpdate{update}}
+		require.NoError(t, store.saveScriptUpdates(context.Background(), tx))
+		require.EqualValues(t, 42, update.Migration.ScriptID)
+		require.EqualValues(t, 5, update.Migration.PrevScriptID)
+	})
+
+	t.Run("already stored script", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		tx := mock.NewMockTransaction(ctrl)
+
+		update := newUpdate(42)
+		tx.EXPECT().UpdateContractScript(gomock.Any(), int64(7), "jakarta", int64(42), types.Tags(4)).Return(nil).Times(1)
+
+		store := &Store{ScriptUpdates: []*migration.ScriptUpdate{update}}
+		require.NoError(t, store.saveScriptUpdates(context.Background(), tx))
+		require.EqualValues(t, 42, update.Migration.ScriptID)
+	})
+}

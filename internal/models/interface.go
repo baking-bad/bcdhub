@@ -14,6 +14,7 @@ import (
 	smartrollup "github.com/baking-bad/bcdhub/internal/models/smart_rollup"
 	"github.com/baking-bad/bcdhub/internal/models/stats"
 	"github.com/baking-bad/bcdhub/internal/models/ticket"
+	"github.com/baking-bad/bcdhub/internal/models/types"
 )
 
 //go:generate mockgen -source=$GOFILE -destination=mock/general.go -package=mock -typed
@@ -53,6 +54,8 @@ type Transaction interface {
 	ToJakarta(ctx context.Context) error
 	JakartaVesting(ctx context.Context, contract *contract.Contract) error
 	JakartaUpdateNonDelegator(ctx context.Context, contract *contract.Contract) error
+	// UpdateContractScript - switches the script of the `symLink` protocol era of the contract to `scriptID` and sets contract tags
+	UpdateContractScript(ctx context.Context, contractID int64, symLink string, scriptID int64, tags types.Tags) error
 	BabylonUpdateBigMapDiffs(ctx context.Context, contract string, ptr int64) (int, error)
 	DeleteBigMapStatesByContract(ctx context.Context, contract string) ([]bigmapdiff.BigMapState, error)
 

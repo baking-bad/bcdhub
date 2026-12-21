@@ -125,6 +125,12 @@ func (rm Manager) rollbackMigrations(ctx context.Context, level int64, rCtx *rol
 
 	for i := range migrations {
 		rCtx.applyMigration(migrations[i].Contract.AccountID)
+
+		if migrations[i].Kind == types.MigrationKindUpdate && migrations[i].ScriptID > 0 && migrations[i].PrevScriptID > 0 {
+			if err := rm.rollback.RestoreContractScript(ctx, migrations[i].ContractID, migrations[i].ScriptID, migrations[i].PrevScriptID); err != nil {
+				return errors.Wrap(err, "restore contract script")
+			}
+		}
 	}
 
 	if _, err := rm.rollback.DeleteAll(ctx, (*migration.Migration)(nil), level); err != nil {

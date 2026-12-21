@@ -34,6 +34,8 @@ type Rollback interface {
 	GlobalConstants(ctx context.Context, level int64) ([]contract.GlobalConstant, error)
 	Scripts(ctx context.Context, level int64) ([]contract.Script, error)
 	DeleteScriptsConstants(ctx context.Context, scriptIds []int64, constantsIds []int64) error
+	// RestoreContractScript - reverts an in-place script update: the script columns of the contract equal to `scriptID` are switched back to `prevScriptID`
+	RestoreContractScript(ctx context.Context, contractID, scriptID, prevScriptID int64) error
 	Protocols(ctx context.Context, level int64) error
 	UpdateStats(ctx context.Context, stats stats.Stats) error
 	TicketBalances(ctx context.Context, balances ...*ticket.Balance) error

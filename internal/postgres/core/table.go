@@ -161,3 +161,17 @@ func widenTicketAmounts(ctx context.Context, db *bun.DB) error {
 	}
 	return nil
 }
+
+// addMigrationScriptColumns adds the script columns of in-place script updates
+// to the migrations table of databases created before they were introduced.
+func addMigrationScriptColumns(ctx context.Context, db *bun.DB) error {
+	for _, column := range []string{"script_id", "prev_script_id"} {
+		if _, err := db.NewRaw(
+			`ALTER TABLE ? ADD COLUMN IF NOT EXISTS ? bigint`,
+			bun.Ident((migration.Migration{}).TableName()), bun.Ident(column),
+		).Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}

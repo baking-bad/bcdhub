@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/baking-bad/bcdhub/internal/bcd"
 	"github.com/baking-bad/bcdhub/internal/models/account"
 	"github.com/baking-bad/bcdhub/internal/models/bigmapaction"
 	"github.com/baking-bad/bcdhub/internal/models/bigmapdiff"
@@ -221,6 +222,27 @@ func (t Transaction) JakartaUpdateNonDelegator(ctx context.Context, contract *co
 		Model(contract).
 		Set("jakarta_id = ?jakarta_id").
 		Where("id = ?id").
+		Exec(ctx)
+	return err
+}
+
+func (t Transaction) UpdateContractScript(ctx context.Context, contractID int64, symLink string, scriptID int64, tags types.Tags) error {
+	var column string
+	switch symLink {
+	case bcd.SymLinkAlpha:
+		column = "alpha_id"
+	case bcd.SymLinkBabylon:
+		column = "babylon_id"
+	case bcd.SymLinkJakarta:
+		column = "jakarta_id"
+	default:
+		return errors.New("unknown protocol symbolic link: " + symLink)
+	}
+	_, err := t.tx.NewUpdate().
+		Model((*contract.Contract)(nil)).
+		Set("? = ?", bun.Ident(column), scriptID).
+		Set("tags = ?", tags).
+		Where("id = ?", contractID).
 		Exec(ctx)
 	return err
 }

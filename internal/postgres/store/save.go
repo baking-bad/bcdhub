@@ -55,6 +55,10 @@ func (store *Store) Save(ctx context.Context) error {
 		return errors.Wrap(err, "saving contracts")
 	}
 
+	if err := store.saveScriptUpdates(ctx, tx); err != nil {
+		return errors.Wrap(err, "saving script updates")
+	}
+
 	if err := store.saveMigrations(ctx, tx); err != nil {
 		return errors.Wrap(err, "saving migrations")
 	}
@@ -155,6 +159,24 @@ func (store *Store) saveTicketBalances(ctx context.Context, tx models.Transactio
 	}
 
 	return tx.TicketBalances(ctx, balances...)
+}
+
+// saveScriptUpdates - saves new scripts of contracts updated in place and switches the contracts to them.
+// It must run before saveMigrations: it sets the script ids of the update migrations.
+func (store *Store) saveScriptUpdates(ctx context.Context, tx models.Transaction) error {
+	for _, update := range store.ScriptUpdates {
+		if update.Script.ID == 0 {
+			if err := tx.Scripts(ctx, &update.Script); err != nil {
+				return err
+			}
+		}
+		update.Migration.ScriptID = update.Script.ID
+
+		if err := tx.UpdateContractScript(ctx, update.Migration.ContractID, update.SymLink, update.Script.ID, update.Script.Tags); err != nil {
+			return errors.Wrapf(err, "update script of %s", update.Migration.Contract.Account.Address)
+		}
+	}
+	return nil
 }
 
 func (store *Store) saveMigrations(ctx context.Context, tx models.Transaction) error {
