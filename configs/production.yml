@@ -2,15 +2,15 @@ rpc:
   mainnet:
     uri: ${MAINNET_RPC_URI:-https://rpc.tzkt.io/mainnet}
     timeout: 20
-    requests_per_second: 10
+    requests_per_second: ${MAINNET_RPC_RPS:-10}
   shadownet:
     uri: https://rpc.tzkt.io/shadownet
     timeout: 20
-    requests_per_second: 20
+    requests_per_second: ${SHADOWNET_RPC_RPS:-20}
   ushuaianet:
     uri: https://rpc.tzkt.io/ushuaianet
     timeout: 20
-    requests_per_second: 20
+    requests_per_second: ${USHUAIANET_RPC_RPS:-20}
 
 log_level: ${LOG_LEVEL:-info}
 

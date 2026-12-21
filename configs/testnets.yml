@@ -2,12 +2,12 @@ rpc:
   weeklynet:
     uri: ${WEEKLYNET_RPC}
     timeout: 20
-    requests_per_second: 10
+    requests_per_second: ${WEEKLYNET_RPC_RPS:-10}
 
 log_level: ${LOG_LEVEL:-info}
 
 storage:
-  pg: 
+  pg:
     host: ${DB_HOSTNAME:-127.0.0.1}
     port: 5432
     user: ${POSTGRES_USER}
